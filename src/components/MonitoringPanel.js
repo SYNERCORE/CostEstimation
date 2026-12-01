@@ -81,6 +81,7 @@ function MonitoringPanel(ctx) {
     statusSet,
     statusUse,
     reqOwns,
+    mayChange,
     resDays,
     resumeDraft,
     setAttachPanel,
@@ -680,7 +681,7 @@ function MonitoringPanel(ctx) {
       title: e.info.reviewNote || '',
       style: {marginLeft: 5, fontSize: 8, fontWeight: 800, letterSpacing: .4, padding: '1px 5px', borderRadius: 8, color: e.info.reviewStatus === 'declined' ? ERR : e.info.reviewStatus === 'returned' ? ACC : INFO, border: '1px solid currentColor'}
     }, String(e.info.reviewStatus).toUpperCase()),
-    !isRequestor && e.info?.request && !e.info.acceptedCeNum && !e._draft && typeof e.id === 'number' && /*#__PURE__*/React.createElement("button", {
+    !isRequestor && e.info?.request && !e.info.acceptedCeNum && !e._draft && typeof e.id === 'number' && mayChange(e.id, null, e) && /*#__PURE__*/React.createElement("button", {
       style: {...btn('ok', true), marginLeft: 5, fontSize: 9, padding: '1px 7px'},
       title: 'Review the checklist and decide: proceed, secure the missing data first, or decline',
       onClick: () => openReview(e, 'review')
@@ -948,22 +949,22 @@ function MonitoringPanel(ctx) {
       /* Status changes constantly and everything else in the row does not, so
          it gets its own action rather than sharing Edit with the reference
          fields. It opens a panel: pick the new status, and read the trail. */
-      disabled: !!e._draft || (isRequestor && !reqOwns(e.id)),
+      disabled: !!e._draft || !mayChange(e.id, null, e),
       className: 'mon-pri', style: {gridRow: 1, gridColumn: 1, ...btn(statusPanel === e.id ? 'acc' : 'def', true), fontSize: 10, padding: '2px 8px', opacity: e._draft ? .4 : 1, cursor: e._draft ? 'not-allowed' : 'pointer'},
       title: e._draft ? 'A draft is always Draft — save the CE to start tracking it' : 'Update status and view its history',
       onClick: () => { if (!e._draft) setStatusPanel(statusPanel === e.id ? null : e.id); }
     }, '⚑ Status'), /*#__PURE__*/React.createElement("button", {
-      disabled: !!e._draft || (isRequestor && !reqOwns(e.id)),
+      disabled: !!e._draft || !mayChange(e.id, null, e),
       className: 'mon-pri', style: {gridRow: 1, gridColumn: 2, ...btn('def', true), fontSize: 10, padding: '2px 8px', opacity: e._draft ? .4 : 1, cursor: e._draft ? 'not-allowed' : 'pointer'},
       title: e._draft ? 'Save the CE to start its remarks' : 'Add a remark and read every earlier one',
       onClick: () => { if (!e._draft) { setRemarkDraft(''); setRemarksPanel({ id: e.id, ceNum: e.info?.ceNum || e.ceNum || '' }); } }
     }, '💬 Remarks' + (((monData[e.id] || {}).remarksLog || []).length > 1 ? ' (' + monData[e.id].remarksLog.length + ')' : '')), /*#__PURE__*/React.createElement("button", {
-      disabled: !!e._draft || (isRequestor && !reqOwns(e.id)),
+      disabled: !!e._draft || !mayChange(e.id, null, e),
       style: {gridRow: 1, gridColumn: 3, ...btn(assignPanel && assignPanel.id === e.id ? 'acc' : 'def', true), fontSize: 10, padding: '2px 8px', opacity: e._draft ? .4 : 1, cursor: e._draft ? 'not-allowed' : 'pointer'},
       title: e._draft ? 'Save the CE first — a draft has no monitoring record to assign' : 'Reassign this CE to another estimator',
       onClick: () => { if (!e._draft) openAssign(e); }
     }, '👤 Assign'), /*#__PURE__*/React.createElement("button", {
-      disabled: !!e._draft || (isRequestor && !reqOwns(e.id)),
+      disabled: !!e._draft || !mayChange(e.id, null, e),
       style: {gridRow: 2, gridColumn: 3, ...btn(editingRow === e.id ? 'ok' : 'def', true), fontSize: 10, padding: '2px 8px', opacity: e._draft ? .4 : 1, cursor: e._draft ? 'not-allowed' : 'pointer'},
       title: e._draft ? 'Save the CE first — a draft has no monitoring record to hold a deadline' : 'Edit monitoring fields',
       onClick: () => { if (!e._draft) setEditingRow(editingRow === e.id ? null : e.id); }

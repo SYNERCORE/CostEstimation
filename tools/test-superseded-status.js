@@ -26,6 +26,7 @@ ck('it has a colour of its own on the row', app.includes("'Superseded': '#94A3B8
 const m = app.match(/g\.revs\.forEach\(e => \{[\s\S]*?\n      \}\);/);
 ck('the rule is where revisions are folded in', !!m);
 const run = new Function('monData', 'ceIsOpen', 'updateMon', 'headNum', 'seen', `
+  const mayChange = () => true;
   const g = { revs: Object.keys(monData).map(id => ({ id: id })) };
   const _supersededRef = { current: seen };
   ${m ? m[0] : ''}

@@ -591,5 +591,7 @@ jobs:
         run: node tools/test-routing-details.js
       - name: sales agent as end user
         run: node tools/test-sales-agent-end-user.js
+      - name: Estimators read every CE and change only their own
+        run: node tools/test-estimators-see-all.js
       - name: Every workflow step runs here
         run: node tools/check-ci-steps.js

@@ -36,7 +36,7 @@ let state={};
 const setMonData=fn=>{state=fn(state);};
 const upd=new Function('dbSaveMonEntry','localStorage','setSyncStatus','lsPut','logSwallowed',
   body+'\nreturn makeUpdateMon;')
-  (dbSaveMonEntry,localStorage,setSyncStatus,()=>true,()=>{})(()=>({setMonData,currentUser,MON_KEY,history,_monWroteAt,isRequestor:false,reqOwns:()=>true,showToast:()=>{}}));
+  (dbSaveMonEntry,localStorage,setSyncStatus,()=>true,()=>{})(()=>({setMonData,currentUser,MON_KEY,history,_monWroteAt,mayChange:()=>true,showToast:()=>{}}));
 
 let bad=0; const ck=(n,c,x)=>{ if(c)console.log('  PASS  '+n); else {console.log('  FAIL  '+n+(x?'  -> '+x:''));bad++;} };
 upd(7,'status','Pending');

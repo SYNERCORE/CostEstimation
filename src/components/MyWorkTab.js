@@ -9,6 +9,7 @@ function MyWorkTab(ctx) {
     getStatusColor,
     handleLoad,
     isRequestor,
+    mayChange,
     meNames,
     monOf,
     monRows,
@@ -40,7 +41,7 @@ function MyWorkTab(ctx) {
   const toSign = myTodo.sign, returned = myTodo.returned;
   const inApproval = mine.filter(x => apv(x).state === 'pending');
   /* A logged request nobody has accepted cannot be loaded (it has no CE number yet); the team reviews it here. */
-  const _unaccepted = x => { const i = ((x.e && x.e.data) || x.e || {}).info || x.e.info || {}; return !isRequestor && i.request && !i.acceptedCeNum && String(i.ceNum || '') === String(i.requestNum || '') && typeof x.e.id === 'number'; };
+  const _unaccepted = x => { const i = ((x.e && x.e.data) || x.e || {}).info || x.e.info || {}; return !isRequestor && i.request && !i.acceptedCeNum && String(i.ceNum || '') === String(i.requestNum || '') && typeof x.e.id === 'number' && mayChange(x.e.id, null, x.e); };
   /* Every logged request still waiting for the team, whoever it is assigned to: Review is how it gets accepted. */
   const awaitingReq = rows.filter(x => !x.e._draft && typeof x.e.id === 'number' && _unaccepted(x));
   /* Overdue requests: waiting on the Cost Estimation team and past their submission deadline. The team sees every one; a requestor sees their own. */
@@ -50,7 +51,7 @@ function MyWorkTab(ctx) {
     const dl = x.m.deadline || r.deadline || reqDeadline('', r.inquiryDate, x.m.dateRecv || i.date), d = dl ? new Date(dl + 'T00:00:00') : null;
     return !!d && !isNaN(d) && d < _todayMw; };
   const overdueReq = (isRequestor ? rows.filter(x => x.m.receivedBy && names.includes(String(x.m.receivedBy).trim().toUpperCase()) || x.e.savedBy === me) : awaitingReq).filter(_reqLate);
-  const forReview = rows.filter(x => !x.e._draft && x.m.status === 'For Approval' && !isMine(x) && !(apv(x).state === 'pending'));
+  const forReview = rows.filter(x => !x.e._draft && x.m.status === 'For Approval' && !isMine(x) && !(apv(x).state === 'pending') && mayChange(x.e.id, null, x.e));
   /* A request the Cost Estimation team returned is waiting on its requestor: it belongs in Returned to me. */
   const _retReq = x => { const i = x.e.info || {}; return isRequestor && !x.e._draft && i.request && !i.acceptedCeNum && i.reviewStatus === 'returned' && ((x.m.receivedBy && names.includes(String(x.m.receivedBy).trim().toUpperCase())) || x.e.savedBy === me); };
   const retReq = rows.filter(_retReq);

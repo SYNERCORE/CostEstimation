@@ -67,7 +67,7 @@ ck('the viewer asks the CE when Monitoring says nothing',
   app.includes('if (apvCanSign(full.approvers, a, currentUser.username)) setViewApvTurn(true);'));
 ck('and repairs the mirror while it is there',
   app.includes('const fresh = apvMirror(full.approvers, a);') &&
-  app.includes('updateMon(id, { apv: fresh });'));
+  app.includes('updateMon(id, { apv: fresh }, undefined, {signatory: !!apvCanSign(full.approvers, a, currentUser.username)});'));
 ck('the button appears on either answer',
   app.includes('(apvMonWaitsOn(monData[viewCE.id], currentUser.username) || viewApvTurn)'));
 ck('and it stops asking when the viewer is closed or changed',

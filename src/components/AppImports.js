@@ -714,19 +714,21 @@ function makeLoadHist(getCtx) {
 }
 
 function makeUpdateMon(getCtx) {
-  return (ceId, field, val) => {
+  return (ceId, field, val, opts) => {
     const {
       MON_KEY,
       _monWroteAt,
       currentUser,
       history,
-      isRequestor,
-      reqOwns,
+      mayChange,
       setMonData,
       showToast
     } = getCtx();
     return setMonData(prev => {
-    if (isRequestor && !reqOwns(ceId, prev)) { console.warn('[blocked] a requestor tried to change CE ' + ceId + ', which they did not raise'); return prev; }
+    /* opts.signatory: the record of an approval, written by the person signing it or copied from the CE itself. The third argument of the
+       one-object form is unused, so the options may sit there. */
+    const _o = opts || (field && typeof field === 'object' ? val : null);
+    if (!(_o && _o.signatory) && !mayChange(ceId, prev)) { console.warn('[blocked] CE ' + ceId + ' is not this account\'s to change'); return prev; }
     const fields = (field && typeof field === 'object') ? field : { [field]: val };
     const extra = {};
     /* Stamp who moved a CE and when, on EVERY status change.

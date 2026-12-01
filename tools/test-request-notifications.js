@@ -10,9 +10,9 @@ const ck = (n, c) => { console.log((c ? '  PASS  ' : '  FAIL  ') + n); if (!c) b
 const a = app.indexOf('const myTodo = useMemo(() => {'), b = app.indexOf('}, [monRows, monData, currentUser, isRequestor]);', a);
 ck('the memo is found and now depends on the role', a > 0 && b > a);
 const body = app.slice(a + 'const myTodo = useMemo(() => {'.length, b);
-const run = (isRequestor, user, monRows, monData) => new Function('currentUser', 'isRequestor', 'monRows', 'monData', 'groupCERevisions', 'apvMonWaitsOn', 'meNames',
+const run = (isRequestor, user, monRows, monData) => new Function('currentUser', 'isRequestor', 'monRows', 'monData', 'groupCERevisions', 'apvMonWaitsOn', 'meNames', 'mayChange',
   body)(user, isRequestor, monRows, monData, (rows) => rows.map(h => ({ head: h })), () => false,
-  () => [String(user.name || '').toUpperCase(), String(user.username).toUpperCase()]);
+  () => [String(user.name || '').toUpperCase(), String(user.username).toUpperCase()], () => true);
 const mk = (id, info, savedBy) => ({ id, ceNum: 'R' + id, info, savedBy: savedBy || 'someone' });
 const rows = [
   mk(1, { request: true, reviewStatus: 'returned' }, 'jess'),

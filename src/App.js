@@ -710,7 +710,7 @@ function App({
      declined), who to tell (display names, comma separated), and a note. The key is new every time. */
   const mkReq = (state, to, note, rce) => ({ state, to: String(to || '').trim(), note: String(note || '').trim().slice(0, 240), rce: String(rce || ''),
     by: (currentUser && (currentUser.name || currentUser.username)) || '', key: state + '|' + new Date().toISOString() });
-  const updateMon = makeUpdateMon(() => ({ MON_KEY, _monWroteAt, currentUser, history, isRequestor, reqOwns, setMonData, showToast }));
+  const updateMon = makeUpdateMon(() => ({ MON_KEY, _monWroteAt, currentUser, history, mayChange, setMonData, showToast }));
   const mlSaveTimer = React.useRef(null);
   const [picker, setPicker] = useState(null);
   const [confirmDel, setConfirmDel] = useState(null);
@@ -921,9 +921,9 @@ function App({
      that comes back is theirs to read in full, which is what View is for. */
   const isRequestor = isRequestorRole(currentUser.role);
   const REQUESTOR_TABS = ['mywork', 'info', 'sow', 'history', 'dashboard'];
-  /* A requestor reads every CE in CE Monitoring and the Dashboard -- the owner's
-     decision -- but changes only the ones they raised (see reqOwns). */
-  const canSeeAll = isAdmin || isRequestor;
+  /* Everyone reads every CE in CE Monitoring and the Dashboard -- the owner's
+     decision. What an account may CHANGE is narrower: see mayChange. */
+  const canSeeAll = true;
   /* Every CE number in use, not just this user's. See dbGetCeNumbers. */
   const [ceNums, setCeNums] = useState([]);
   const isOwner = isOwnerRole(currentUser.role);
@@ -1225,8 +1225,9 @@ function App({
     const h = (history || []).find(x => String(x.id) === String(id));
     return !!(h && h.savedBy === currentUser?.username && !m.receivedBy);
   };
-  const mineToSee = id => {
-    const m = (_monRef.current || {})[id];
+  /* Whether a CE is this account's business: assigned to it, received by it, or waiting for its signature. */
+  const mineToSee = (id, mon) => {
+    const m = (mon || _monRef.current || {})[id];
     if (!m) return false;
     const me = [currentUser?.name, currentUser?.username].map(x => String(x || '').trim().toUpperCase()).filter(Boolean);
     /* And any CE routed to them for signature. Without this an approver who is
@@ -1235,6 +1236,23 @@ function App({
     if (apvMonWaitsOn(m, currentUser?.username)) return true;
     return ceeMatches(me, m.ceeName) || me.includes(String(m.receivedBy || '').trim().toUpperCase());
   };
+  /* What an account may CHANGE. An admin: any CE. A requestor: the requests they raised. An estimator: the CEs that were theirs before
+     everyone could read all of them -- saved by them, assigned to them, received by them, waiting for their signature or routed by them.
+     rec is the CE's own record, for a caller that has it, and answers for a CE the list has not loaded. */
+  const mayChange = (id, mon, rec) => {
+    if (isAdmin) return true;
+    if (isRequestor) return reqOwns(id, mon);
+    const me = currentUser && currentUser.username;
+    const m = (mon || _monRef.current || {})[id];
+    const h = rec || (history || []).find(x => String(x.id) === String(id));
+    if (h && h.savedBy === me) return true;
+    if (m && m.apv && m.apv.submittedBy === me) return true;
+    if (mineToSee(id, mon)) return true;
+    /* A CE this browser has only just saved: nothing on file yet says it is anybody else's. */
+    return !h && !(m && (m.ceeName || m.receivedBy));
+  };
+  const notYours = (num, rec) => num + ' belongs to ' + ((rec && (rec.savedByName || rec.savedBy)) || 'someone else') +
+    ' and is not assigned to you, so you can read it but not change it. Use Clone to start your own from it, or ask them or an admin to assign it to you.';
   const loadHist = makeLoadHist(() => ({ canSeeAll, currentUser, mineToSee, monData: _monRef.current, setCeNums, setHistBusy, setHistory }));
   /* opts.deleted {section:[ids]} and opts.replaceTabs [sections] say what this
      caller means to REMOVE. Everything else the site holds is somebody else's
@@ -2835,6 +2853,9 @@ function App({
        SHIC-CE-2026-1131. Refused in bulk mode too -- that overwrites the same
        number, never another company's. */
     const _clash = await dbFindCESeqClash(ceNum, ceNums).catch(() => null);
+    if (dup && !dup._imported && !isRequestor && !mayChange(dup.id, null, dup) && _fromRequest) {
+      showToast(notYours(ceNum, dup), true); return;
+    }
     if (_clash) {
       showToast('CE Number ' + ceNum + ' is already used as ' + _clash.ceNum + (_clash.savedBy ? ' by ' + _clash.savedBy : '') +
         '. SHIC and SY3 share one sequence. Next free: ' + nextCeNum(history, (ceNum.split('-CE-')[0] || null), [...ceNums, ceNum]), true);
@@ -3034,6 +3055,9 @@ function App({
     const _why = await askRevisionReason(ceNum);
     if (!_why) return;
     const allHist = await dbGetHistory(null, true).catch(() => []);
+    /* A revision replaces the CE it revises, so it takes the same right as changing it. */
+    { const k = ceNum.toUpperCase(), src = allHist.find(h => String((h.info && h.info.ceNum) || h.ceNum || '').trim().toUpperCase() === k);
+      if (src && !mayChange(src.id, null, src)) { showToast(notYours(ceNum, src), true); return; } }
     /* Find the highest revision already on file for this CE.
 
        This matched only a trailing "-R1". Almost none of the numbers in the
@@ -3293,6 +3317,8 @@ function App({
        only "-R1" meant revising an R01 CE started a second family instead of
        continuing the first. */
     const raw = (d.info?.ceNum || '').trim();
+    { const src = (history || []).find(h => String((h.info && h.info.ceNum) || h.ceNum || '').trim().toUpperCase() === raw.toUpperCase());
+      if (src && !mayChange(src.id, null, src)) { showToast(notYours(raw, src), true); return; } }
     const fam = ceFamily(raw);
     const base = fam.base;
     let nextRev = fam.rev + 1;
@@ -3415,6 +3441,7 @@ function App({
       setSignatures(sigs); setInfo(p => ({...p, approval: apv})); setSaveReq(n => n + 1);
       return true;
     }
+    if (!mayChange(dup.id, null, dup)) { showToast(notYours(num, dup), true); return false; }
     try {
       const full = await dbLoadCE(dup.id);
       if (full && apvFigSig(full) !== apvFigSig(e)) {
@@ -3624,7 +3651,7 @@ function App({
         apv: apvMirror(out.approvers || full.approvers, apv),
         ...(action === 'return' ? { remarks: '↩ Returned by ' + me.byName + ': ' + opt.comment }
           : apv.state === 'approved' ? { status: 'Approved' } : {})
-      });
+      }, undefined, {signatory: true});
       auditLog('apv_' + action, inf.ceNum + (opt.comment ? ': ' + opt.comment : ''), currentUser?.username);
       if (opt.fromEditor) { setInfo(p => ({...p, approval: apv})); setSignatures(sigs); }
       setViewCE(v => v ? {...v, k: Date.now()} : v);
@@ -3651,7 +3678,7 @@ function App({
         if (off || !a || a.state !== 'pending') return;
         if (apvCanSign(full.approvers, a, currentUser.username)) setViewApvTurn(true);
         const fresh = apvMirror(full.approvers, a);
-        if (JSON.stringify(fresh) !== JSON.stringify(((monData[id] || {}).apv) || null)) updateMon(id, { apv: fresh });
+        if (JSON.stringify(fresh) !== JSON.stringify(((monData[id] || {}).apv) || null)) updateMon(id, { apv: fresh }, undefined, {signatory: !!apvCanSign(full.approvers, a, currentUser.username)});
       } catch(_e){logSwallowed('App:L3291',_e);}
     })();
     return () => { off = true; };
@@ -4543,6 +4570,7 @@ function App({
      Monitoring row) and is renamed from its RCE No. to the CE number. */
   const acceptRequest = async (e, extra) => {
     if (isRequestor) { showToast('Only the Cost Estimation team can accept a request.', true); return false; }
+    if (!mayChange(e.id, null, e)) { showToast(notYours(String((e.info || {}).requestNum || e.ceNum || 'This request'), e), true); return false; }
     const i0 = e.info || {};
     if (!i0.request || i0.acceptedCeNum || typeof e.id !== 'number') return false;
     const rce = String(i0.requestNum || i0.ceNum || '').trim();
@@ -4580,6 +4608,7 @@ function App({
     const e = rceReview && rceReview.e, mode = rceReview && rceReview.mode;
     if (!e || typeof e.id !== 'number') return;
     if (mode === 'review' && isRequestor) { showToast('Only the Cost Estimation team can review a request.', true); return; }
+    if (mode === 'review' && !mayChange(e.id, null, e)) { showToast(notYours(String((e.info || {}).requestNum || e.ceNum || 'This request'), e), true); return; }
     if ((mode === 'update' || mode === 'add') && !reqOwns(e.id, monData[e.id])) { showToast('You can only update a request you raised.', true); return; }
     const i0 = e.info || {}, who = currentUser.name || currentUser.username || '', now = new Date().toISOString();
     const rce = { ...(i0.rce || {}), items: p.items, otherRemarks: p.otherRemarks, recommendation: p.recommendation, declineReason: p.declineReason };
@@ -4748,6 +4777,7 @@ function App({
 
   const handleAttachUpload = async (ceId, ceNum, files) => {
     if (!files.length) return;
+    if (!isRequestor && !mayChange(ceId)) { showToast(notYours(ceNum || 'This CE', (history || []).find(x => String(x.id) === String(ceId))), true); return; }
     setAttachBusy(true);
     try {
       let spId = _monSpIdCache[ceId];
@@ -4826,7 +4856,8 @@ function App({
   React.useEffect(() => {
     const have = new Set(history.map(h => String(h.id)));
     /* Someone who sees every CE still lacks the ones the list failed to bring, so the ones waiting on them are asked for again. */
-    const wanted = canSeeAll ? (id => apvMonWaitsOn(monData[id], currentUser && currentUser.username)) : mineToSee;
+    /* An estimator's own and assigned CEs are asked for too: a request assigned a minute ago is not in a list loaded before it. */
+    const wanted = (isAdmin || isRequestor) ? (id => apvMonWaitsOn(monData[id], currentUser && currentUser.username)) : (id => mineToSee(id));
     const missing = Object.keys(monData || {}).filter(id => !have.has(String(id)) && wanted(id)).sort().join(',');
     if (missing && missing !== _assignedKey.current) { _assignedKey.current = missing; loadHist(); }
   }, [monData, history, canSeeAll]);
@@ -4907,7 +4938,7 @@ function App({
     const mine = meNames();
     const isReq = x => { const i = x.e.info || {}; return i.request && !i.acceptedCeNum; };
     const reqReturned = isRequestor ? rows.filter(x => isReq(x) && x.e.info.reviewStatus === 'returned' && ((x.m.receivedBy && mine.includes(String(x.m.receivedBy).trim().toUpperCase())) || x.e.savedBy === me)) : [];
-    const reqAwaiting = !isRequestor ? rows.filter(x => isReq(x) && x.e.info.reviewStatus !== 'returned' && x.e.info.reviewStatus !== 'declined' && typeof x.e.id === 'number') : [];
+    const reqAwaiting = !isRequestor ? rows.filter(x => isReq(x) && x.e.info.reviewStatus !== 'returned' && x.e.info.reviewStatus !== 'declined' && typeof x.e.id === 'number' && mayChange(x.e.id, monData, x.e)) : [];
     return {sign: sign, returned: returned, reqReturned: reqReturned, reqAwaiting: reqAwaiting, total: sign.length + returned.length + reqReturned.length + reqAwaiting.length};
   }, [monRows, monData, currentUser, isRequestor]);
   /* The row summary can fall behind the CE itself -- a signature saved while
@@ -4932,7 +4963,7 @@ function App({
           const old = x.m.apv || {};
           if (real.state !== old.state || (real.waiting || []).join('|') !== (old.waiting || []).join('|') ||
               (real.signedBy || []).join('|') !== (old.signedBy || []).join('|')) {
-            updateMon(x.e.id, 'apv', {...old, ...real});
+            updateMon(x.e.id, 'apv', {...old, ...real}, {signatory: true});
           }
         } catch (_e) { /* offline: the summary is left as it is */ }
       }
@@ -4951,7 +4982,7 @@ function App({
       if (g.dup || !g.revs.length) return;
       const headNum = (g.head.info && g.head.info.ceNum) || g.head.ceNum || '';
       g.revs.forEach(e => {
-        if (_supersededRef.current.has(String(e.id))) return;
+        if (_supersededRef.current.has(String(e.id)) || !mayChange(e.id, monData, e)) return;
         const m = monData[e.id] || {}, a = m.apv;
         const closeApv = a && ['pending', 'returned'].includes(a.state);
         /* The status follows: a replaced revision is finished with, so it
@@ -5244,7 +5275,7 @@ function App({
      (Written without the element-creating call by name: the guard in
      tools/check-remounting-editors.js reads the source as text, and would
      take a mention of it here for the real thing.) */
-  const HistPanel = () => MonitoringPanel({ renameCeNum, estName, revDateFixes, fillRevDates, MON_PAGE_SIZE, STATUS_COLOR_MAP, SortIcon, addStatus, allStatuses, assignPanel, attachList, attachPanel, ceImportProgress, coOptions, compareModal, compareSet, confirmDel, currentUser, custOptions, deleteDraft, discOptions, editingRow, fillBlankDisc, getStatusColor, handleClone, handleLoad, handleRevise, handleSave, histBusy, history, importMonitoringXLSX, importProgress, importShicCeFiles, isAdmin, isRequestor, loadHist, loadMonData, monApvMine, monCustFilter, monDateField, setMonDateField, monDatePreset, setMonDatePreset, monDateFrom, setMonDateFrom, monDateTo, setMonDateTo, monData, monDiscFilter, monMine, monOf, monPage, monPageRows, monReqFilter, monRevOpen, monSearch, monSpIds, monStatusFilter, monTableWrapRef, monTopScrollRef, monTypeFilter, newStatusInput, openAssign, openAttachPanel, openForPrint, openRequest, openReview, rceOf, statusMove, statusRemove, statusRename, statusSet, statusUse, reqOwns, resDays, resumeDraft, setAttachPanel, setCompareModal, setCompareSet, setConfirmDel, setDiffModal, setEditingRow, setHistory, setMonApvMine, setMonCustFilter, setMonDiscFilter, setMonMine, setMonPage, setMonReqFilter, setMonRevOpen, setMonSearch, setMonStatusFilter, setMonTypeFilter, setNewStatusInput, setRceReview, setRemarkDraft, setRemarksPanel, setShowStatusFilter, setShowStatusMgr, setStatusPanel, setUndoToast, setViewCE: openViewCE, showStatusFilter, showStatusMgr, showToast, sortedHistory, statusPanel, toggleSort, updateMon });
+  const HistPanel = () => MonitoringPanel({ renameCeNum, mayChange, estName, revDateFixes, fillRevDates, MON_PAGE_SIZE, STATUS_COLOR_MAP, SortIcon, addStatus, allStatuses, assignPanel, attachList, attachPanel, ceImportProgress, coOptions, compareModal, compareSet, confirmDel, currentUser, custOptions, deleteDraft, discOptions, editingRow, fillBlankDisc, getStatusColor, handleClone, handleLoad, handleRevise, handleSave, histBusy, history, importMonitoringXLSX, importProgress, importShicCeFiles, isAdmin, isRequestor, loadHist, loadMonData, monApvMine, monCustFilter, monDateField, setMonDateField, monDatePreset, setMonDatePreset, monDateFrom, setMonDateFrom, monDateTo, setMonDateTo, monData, monDiscFilter, monMine, monOf, monPage, monPageRows, monReqFilter, monRevOpen, monSearch, monSpIds, monStatusFilter, monTableWrapRef, monTopScrollRef, monTypeFilter, newStatusInput, openAssign, openAttachPanel, openForPrint, openRequest, openReview, rceOf, statusMove, statusRemove, statusRename, statusSet, statusUse, reqOwns, resDays, resumeDraft, setAttachPanel, setCompareModal, setCompareSet, setConfirmDel, setDiffModal, setEditingRow, setHistory, setMonApvMine, setMonCustFilter, setMonDiscFilter, setMonMine, setMonPage, setMonReqFilter, setMonRevOpen, setMonSearch, setMonStatusFilter, setMonTypeFilter, setNewStatusInput, setRceReview, setRemarkDraft, setRemarksPanel, setShowStatusFilter, setShowStatusMgr, setStatusPanel, setUndoToast, setViewCE: openViewCE, showStatusFilter, showStatusMgr, showToast, sortedHistory, statusPanel, toggleSort, updateMon });
   /* ---- Scope Library Editor (Scope Library tab) ---- */
   /* ScopeLibraryEditor's state, and ResEditor's, held by App.
 
@@ -6138,7 +6169,7 @@ sigModal && /*#__PURE__*/React.createElement("div", {style:{position:'fixed',ins
 
 /* ── Feature 9: Dashboard Tab ── */
 /* ── My Work: everything waiting on the signed-in user, in one place ── */
-tab === 'mywork' && MyWorkTab({ estName, currentUser, getStatusColor, handleLoad, isRequestor, meNames, monOf, monRows, mwOpen, mwQ, mwReqQ, myTodo, openRequest, openReview, reqDeadline, resumeDraft, setMwOpen, setMwQ, setMwReqQ, setRceReview, setTab, setViewCE: openViewCE, sharedDrafts, showToast, updateMon }),
+tab === 'mywork' && MyWorkTab({ mayChange, estName, currentUser, getStatusColor, handleLoad, isRequestor, meNames, monOf, monRows, mwOpen, mwQ, mwReqQ, myTodo, openRequest, openReview, reqDeadline, resumeDraft, setMwOpen, setMwQ, setMwReqQ, setRceReview, setTab, setViewCE: openViewCE, sharedDrafts, showToast, updateMon }),
 
 tab === 'dashboard' && DashboardTab({ estName, allStatuses, dashAll, dashCo, setDashCo, dashYear, setDashYear, dashMonth, setDashMonth, dashDisc, setDashDisc, dashQ, dashReqQ, getStatusColor, history, monOf, monRows, reqDeadline, setDashAll, setDashQ, setDashReqQ }), tab === 'info' && /*#__PURE__*/InfoTab({ ScopeBuilder, ceNums, history, salesAgents, onAddAgent: isAdmin ? addSalesAgent : null, addMode, aiLoad, ceType, companies, docBusy, docFile, docFilesOf, docPreview, docStatus, extractDocInfo, fileRef, handleAI, handleDocUpload, info, monData, openCeId, openMonStatus, pickCompany, provInfo, qtyUom, rceNo, removeDoc, scope, setAddMode, setDocFile, setDocPreview, setDocStatus, setInfo, setScope, updateMon }), tab === 'manpower' && /*#__PURE__*/ManpowerTab({ _mobTabs, _weight, ben, benefitRows, benefitsT, cfg, collapsedShifts, copyMenu, delRow, demobSubT, demobVehicles, demobVehiclesT, history, incOn, info, masterlist, mobCopy, mobSubT, mobVehicles, mobVehiclesT, mp, mpSub, mpTot, mpWage, mpWageParts, rowCost, rowShares, rr, setCollapsedShifts, setCopyMenu, setDemobVehicles, setMobCopy, setMobVehicles, setMp, setPicker, setRates, showToast, sowItems, sowLabels, syncCrewRows, syncMealRates, syncMealRows, toggleShift, updRow }), tab === 'tools' && /*#__PURE__*/React.createElement(ResTabM, {
     rows: tools,

@@ -15,13 +15,13 @@ const NL = String.fromCharCode(10);
 const cut = (from, to) => { const a = app.indexOf(from), b = app.indexOf(to, a); if (a < 0 || b < 0) { console.error('anchor missing: ' + from); process.exit(1); } return app.slice(a, b); };
 
 console.log('seeing everything:');
-ck('canSeeAll is admin or requestor', app.indexOf('const canSeeAll = isAdmin || isRequestor;') > 0);
+ck('every role reads every CE', app.indexOf('const canSeeAll = true;') > 0);
 ck('history is fetched unfiltered for it', app.indexOf('dbGetHistory(currentUser.username, canSeeAll, canSeeAll ? null : mineToSee)') > 0);
 ck('no cache filter is still keyed on isAdmin alone',
   app.indexOf('setHistory(isAdmin ? cached') < 0 && app.indexOf('effective = isAdmin ?') < 0);
 
 console.log(NL + 'changing only their own:');
-const src = cut('const reqOwns = (id, mon) => {', 'const mineToSee = id => {');
+const src = cut('const reqOwns = (id, mon) => {', '/* Whether a CE is this account');
 const mk = (user, hist, mon) => new Function('currentUser', 'history', '_monRef', src + 'return reqOwns;')(user, hist, { current: mon });
 const me = { name: 'Rhea Santos', username: 'rhea' };
 const MON = { 1: { receivedBy: 'Rhea Santos' }, 2: { receivedBy: 'Other Person' }, 3: {} };
@@ -32,9 +32,9 @@ ck('someone else\'s is not', own(2) === false);
 ck('one whose monitoring row has not arrived is theirs by savedBy', own(3) === true);
 ck('an unknown CE is not', own(99) === false);
 ck('the guard runs before updateMon changes anything',
-  app.indexOf("return setMonData(prev => {" + NL + "    if (isRequestor && !reqOwns(ceId, prev))") > 0);
+  app.indexOf('if (!(_o && _o.signatory) && !mayChange(ceId, prev))') > 0 && app.indexOf('if (isAdmin) return true;' + NL + '    if (isRequestor) return reqOwns(id, mon);') > 0);
 ck('Status, Remarks, Assign and Edit are disabled on rows that are not theirs',
-  app.split('disabled: !!e._draft || (isRequestor && !reqOwns(e.id)),').length - 1 === 4);
+  app.split('disabled: !!e._draft || !mayChange(e.id, null, e),').length - 1 === 4);
 ck('delete stays admin-only', /isAdmin \|\| \(e\._draft && e\.savedBy === currentUser\.username\)\) && /.test(app));
 
 console.log(NL + 'My Work table:');
@@ -51,7 +51,7 @@ ck('the For review card is not shown to a requestor', app.indexOf("!isRequestor 
 
 ck('a message raised while a form is open is drawn above it',
   app.slice(app.indexOf("padding: '9px 18px',"), app.indexOf("padding: '9px 18px',") + 800).indexOf('zIndex: 10000,') > 0 && app.indexOf('zIndex: 999,') < 0);
-ck('a blocked change is logged, not toasted over every screen', app.indexOf('[blocked] a requestor tried to change CE') > 0);
+ck('a blocked change is logged, not toasted over every screen', app.indexOf("console.warn('[blocked] CE ' + ceId") > 0);
 
 console.log(bad ? NL + bad + ' FAILURE(S)' : NL + 'requestor visibility OK');
 process.exit(bad ? 1 : 0);

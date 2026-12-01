@@ -21,7 +21,7 @@ ck('and a new item says so, not just the first one of the session', /if \(n > wa
 /* Replaced revisions have their approval closed, not left pending for ever. */
 ck('an older revision approval is marked superseded', app.includes("apv: {...a, state: 'superseded', waiting: [], supersededBy: headNum"));
 ck('only an approval still running is cancelled, and once', app.includes("const closeApv = a && ['pending', 'returned'].includes(a.state);") &&
-  app.includes("if (_supersededRef.current.has(String(e.id))) return;"));
+  app.includes("if (_supersededRef.current.has(String(e.id)) || !mayChange(e.id, monData, e)) return;"));
 /* The row keeps saying For Approval while the revision was long replaced. */
 ck('and the replaced revision is closed by status too', app.includes("...(setStatus ? { status: 'Superseded' } : {})") &&
   app.includes("const setStatus = st !== 'Superseded' && ceIsOpen(st);"));

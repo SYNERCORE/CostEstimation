@@ -6,7 +6,7 @@ const app = fs.readFileSync(path.join(__dirname, '..', 'src/App.js'), 'utf8').re
 let bad = 0;
 const ck = (n, c) => { console.log((c ? '  PASS  ' : '  FAIL  ') + n); if (!c) bad++; };
 ck('it parses', (() => { try { new Function(app); return true; } catch (e) { console.log(e.message); return false; } })());
-const g = k => { const i = app.indexOf(k); return i < 0 ? '' : app.slice(i, i + 2600); };
+const g = k => { const i = app.indexOf(k); return i < 0 ? '' : app.slice(i, i + 3200); };
 ck('a prompt asks for the reason; cancel or a blank answer returns nothing', app.indexOf("const askRevisionReason = async (num) => {") > 0 && app.indexOf("return t == null ? null : t;") > 0 && app.indexOf('required: true, min: 3') > 0 && app.indexOf("requiredMsg: 'A revision needs a reason.'") > 0);
 const btn = g("const handleSaveRevision = guard('revise'");
 ck('the Revise button asks first and stops without a reason', /await askRevisionReason\(ceNum\);\s*if \(!_why\) return;/.test(btn) && btn.indexOf('await dbSaveHistory') > btn.indexOf('askRevisionReason'));

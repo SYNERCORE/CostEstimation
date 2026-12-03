@@ -5933,21 +5933,23 @@ remarksPanel && (() => {
   const m = monData[remarksPanel.id] || {};
   let log = Array.isArray(m.remarksLog) ? m.remarksLog : [];
   if (!log.length && String(m.remarks || '').trim()) log = [{ text: m.remarks, at: '', by: '' }];
+  const canAdd = mayChange(remarksPanel.id);
   const add = () => {
     const t = remarkDraft.trim();
-    if (!t) return;
+    if (!t || !canAdd) return;
     updateMon(remarksPanel.id, 'remarks', t);
     setRemarkDraft('');
     showToast('Remark added.');
   };
-  return /*#__PURE__*/React.createElement("div", {style:{position:'fixed',inset:0,background:'#000a',zIndex:3000,display:'flex',alignItems:'center',justifyContent:'center'},onClick:()=>setRemarksPanel(null)},
+  return /*#__PURE__*/React.createElement("div", {style:{position:'fixed',inset:0,background:'#000a',zIndex:3100,display:'flex',alignItems:'center',justifyContent:'center'},onClick:()=>setRemarksPanel(null)},
     /*#__PURE__*/React.createElement("div", {style:{background:CARD,border:'1px solid '+BDR,borderRadius:10,padding:18,width:'min(520px,94vw)',maxHeight:'82vh',display:'flex',flexDirection:'column',gap:10},onClick:e=>e.stopPropagation()},
       /*#__PURE__*/React.createElement("div", {style:{display:'flex',alignItems:'center'}},
         /*#__PURE__*/React.createElement("b", null, "💬 Remarks — " + (remarksPanel.ceNum || 'CE')),
         /*#__PURE__*/React.createElement("button", {style:{...btn('def',true),marginLeft:'auto'},onClick:()=>setRemarksPanel(null)}, "✕ Close")),
-      /*#__PURE__*/React.createElement("textarea", {style:{...INP,height:64,resize:'vertical'},value:remarkDraft,autoFocus:true,placeholder:'New remark — e.g. Prebid done 09/15, deadline extension requested...',
+      !canAdd && /*#__PURE__*/React.createElement("div", {style:{fontSize:11,color:MT}}, "Read-only: this CE is not yours to change, so you can read its remarks but not add one."),
+      canAdd && /*#__PURE__*/React.createElement("textarea", {style:{...INP,height:64,resize:'vertical'},value:remarkDraft,autoFocus:true,placeholder:'New remark — e.g. Prebid done 09/15, deadline extension requested...',
         onChange:e=>setRemarkDraft(e.target.value), onKeyDown:e=>{ if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) add(); }}),
-      /*#__PURE__*/React.createElement("div", {style:{display:'flex',alignItems:'center',gap:8}},
+      canAdd && /*#__PURE__*/React.createElement("div", {style:{display:'flex',alignItems:'center',gap:8}},
         /*#__PURE__*/React.createElement("span", {style:{fontSize:10,color:MT}}, "Ctrl+Enter to add. Earlier remarks are kept below."),
         /*#__PURE__*/React.createElement("button", {style:{...btn('acc',true),marginLeft:'auto'},disabled:!remarkDraft.trim(),onClick:add}, "+ Add Remark")),
       /*#__PURE__*/React.createElement("div", {style:{overflowY:'auto',display:'flex',flexDirection:'column',gap:6}},
@@ -6008,6 +6010,10 @@ viewCE && /*#__PURE__*/React.createElement("div", {style:{position:'fixed',inset
           onClick: () => { setViewCE(null); openReview(_e, 'review'); }
         }, "Review");
       })(),
+      !viewCE.draftKey && typeof viewCE.id === 'number' && /*#__PURE__*/React.createElement("button", {
+        style: btn('def', true), title: "Every remark made on this CE, and the comments from anyone who returned it",
+        onClick: () => { setRemarkDraft(''); setRemarksPanel({ id: viewCE.id, ceNum: viewCE.ceNum || '' }); }
+      }, "💬 Remarks" + (((monData[viewCE.id] || {}).remarksLog || []).length > 1 ? " (" + monData[viewCE.id].remarksLog.length + ")" : "")),
       !viewCE.draftKey && /*#__PURE__*/React.createElement("button", {
         style: btn(attachPanel === viewCE.id ? 'acc' : 'def', true),
         title: "Drawings, TOR and the rest of the papers attached to this CE",

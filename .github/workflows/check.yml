@@ -593,5 +593,7 @@ jobs:
         run: node tools/test-sales-agent-end-user.js
       - name: Estimators read every CE and change only their own
         run: node tools/test-estimators-see-all.js
+      - name: viewer remarks
+        run: node tools/test-viewer-remarks.js
       - name: Every workflow step runs here
         run: node tools/check-ci-steps.js

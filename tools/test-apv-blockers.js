@@ -18,7 +18,7 @@ ck('the CE is read back after it is saved',
   app.includes('const back = await dbLoadCE(dup.id);') &&
   app.includes("if (back && !back._partial && apvFigSig(back) !== apv.figSig) {"));
 ck('and the corrected fingerprint is stored with the approval',
-  app.includes('const fixed = {...apv, figSig: apvFigSig(back), contentSig: apvContentSig(back)};') &&
+  app.includes('const fixed = {...apv, figSig: apvFigSig(back), figures: backF, contentSig: apvContentSig(back)};') &&
   app.includes('if (await dbPatchCEInfo(dup.id, {...(back.info || {}), approval: fixed})) apv = fixed;'));
 ck('by a write that touches the header only, not every line',
   db.includes('async function dbPatchCEInfo(ceId,info){') && db.includes("shicInfo:JSON.stringify(info||{})") &&
@@ -26,8 +26,8 @@ ck('by a write that touches the header only, not every line',
 ck('nothing is corrected when the save never reached SharePoint',
   app.includes("if (apv.state === 'pending' && !(res && res.sp === false)) {"));
 ck('and an approver who is refused is told what it now totals',
-  app.includes("'The figures changed after it was submitted (it now totals '") &&
-  app.includes('N(N(full.grand) || computeCEGrand(full))'));
+  app.includes("'The figures changed after it was submitted'") &&
+  app.includes("it now totals ' + 'P' + N(computeCEGrand(full))"));
 
 /* ---- 3. a CE that only half arrived cannot be signed ---- */
 ck('db says so when rows are missing', db.includes('_ce._partial=true;_ce._missingRows=_missing;'));

@@ -28,6 +28,28 @@ function apvFigSig(ce) {
     N(ce.margin), N(info.qty) || 1, JSON.stringify(Array.isArray(info.perJob) ? info.perJob.slice().sort() : [])].join('|');
 }
 
+/* The figures an approver is shown, written into the approval at the moment of submitting: the fingerprint above says THAT they changed,
+   these say WHAT they were. Whole centavos, so two machines that round differently still agree. */
+function apvFigures(ce) {
+  if (!ce) return null;
+  const p = computeCEParts(ce), c = v => Math.round(N(v) * 100) / 100;
+  return { total: c(p.total), mob: c(p.mob), demob: c(p.demob), mpT: c(p.mpT), toolsT: c(p.toolsT), matsT: c(p.matsT), ppeT: c(p.ppeT), miscT: c(p.miscT) };
+}
+/* Two totals are the same figure when they differ by less than a peso: a rounding step, never a line. */
+function apvSameTotal(a, b) { return Math.abs(N(a) - N(b)) < 1; }
+/* What the viewer says about a CE it has just opened. `stale` is a CE under approval that no longer adds up to what was submitted -- the
+   only case that stops Approve & Sign. `drift` is a saved total that disagrees with the lines; worth saying, not worth blocking. */
+function apvViewFigures(ce) {
+  if (!ce) return null;
+  const now = Math.round(N(computeCEGrand(ce)) * 100) / 100, stored = N(ce.grand);
+  const a = (ce.info || {}).approval || {};
+  const live = a.state === 'pending' || a.state === 'approved';
+  const submitted = live && a.figures ? N(a.figures.total) : null;
+  const stale = !!(live && ((a.figSig && apvFigSig(ce) !== a.figSig) || (submitted != null && !apvSameTotal(submitted, now))));
+  const drift = !stale && stored > 0 && !apvSameTotal(stored, now);
+  return { now, stored, submitted, stale, drift };
+}
+
 /* The lines that take part in the routing, in signing order. */
 function apvRoute(approvers) {
   return (Array.isArray(approvers) ? approvers : []).map((a, i) => ({

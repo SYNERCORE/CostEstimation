@@ -13,6 +13,8 @@
   /* Saved-total recompute: null = not scanned, else {checked, diffs:[], skipped} */
   const [recalc, setRecalc] = useState(null);
   const [recalcBusy, setRecalcBusy] = useState(false);
+  const [dupScan, setDupScan] = useState(null);
+  const [dupBusy, setDupBusy] = useState(false);
   /* Offline storage report: how much is held locally and how much of it exists
      ONLY here (never uploaded), which is the number that actually matters. */
   const [storage, setStorage] = useState(null);
@@ -288,6 +290,38 @@ They become ` + says)) return;
       setToast('Scan failed: ' + (e.message || e));
     }
     setRecalcBusy(false);
+  };
+  /* ── Duplicate lines ─────────────────────────────────────────────────────
+     Two saves overlapping used to leave both copies of a CE's lines in SharePoint, so it opened at a multiple of its real total. The CE's header
+     lists the lines its last save wrote; anything beyond that is surplus. Scanning changes nothing. */
+  const scanDupes = async () => {
+    setDupBusy(true); setDupScan(null);
+    try {
+      const list = await dbGetHistory(null, true);
+      const rows = []; let checked = 0;
+      for (const h of (list || [])) {
+        if (typeof h.id !== 'number') continue;
+        const a = await dbCeRowOrphans(h.id);
+        if (!a) continue;
+        checked++;
+        if (a.orphans.length || a.missing) rows.push({ id: h.id, ceNum: a.ceNum || (h.info && h.info.ceNum) || h.ceNum || '', extra: a.orphans.length, missing: a.missing });
+      }
+      rows.sort((x, y) => y.extra - x.extra);
+      setDupScan({ checked, rows });
+    } catch (e) { setToast('Scan failed: ' + (e.message || e)); }
+    setDupBusy(false);
+  };
+  const sweepDupes = async () => {
+    const fix = dupScan && dupScan.rows.filter(r => r.extra);
+    if (!fix || !fix.length) return;
+    const n = fix.reduce((s, r) => s + r.extra, 0);
+    if (!await uiConfirm('Delete ' + n + ' surplus line' + (n === 1 ? '' : 's') + ' from ' + fix.length + ' CE' + (fix.length === 1 ? '' : 's') + '?\n\nOnly lines that the last save of each CE did not write are removed; the lines it did write are not touched. This cannot be undone from here.')) return;
+    setDupBusy(true);
+    let removed = 0, failed = 0;
+    for (const r of fix) { try { const s = await dbSweepCERows(r.id); removed += s.removed; failed += s.failed; } catch (_) { failed++; } }
+    setToast(removed + ' surplus line' + (removed === 1 ? '' : 's') + ' removed' + (failed ? ', ' + failed + ' failed' : '') + '.');
+    setDupBusy(false);
+    scanDupes();
   };
   const applyTotals = async () => {
     if (!recalc || !recalc.diffs.length) return;
@@ -1034,6 +1068,20 @@ They become ` + says)) return;
       }, (d.delta >= 0 ? '+' : '') + ph(d.delta))
     )))
   )),
+  /*#__PURE__*/React.createElement("div", { style: { marginTop: 14, paddingTop: 12, borderTop: `1px solid ${BDR}` } },
+    /*#__PURE__*/React.createElement("div", { style: { color: MT, fontSize: 11, marginBottom: 8, lineHeight: 1.5 } },
+      "A CE whose total keeps climbing, or that opens at more than it was saved at, usually has its lines stored twice (two saves overlapped). This looks for lines beyond what each CE's last save wrote. Scanning changes nothing; removing keeps every line the last save wrote."),
+    /*#__PURE__*/React.createElement("div", { style: { display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' } },
+      /*#__PURE__*/React.createElement("button", { style: btn('info'), onClick: scanDupes, disabled: dupBusy }, dupBusy ? 'Working...' : 'Scan for duplicate lines'),
+      dupScan && dupScan.rows.some(r => r.extra) && /*#__PURE__*/React.createElement("button", { style: btn('acc'), onClick: sweepDupes, disabled: dupBusy },
+        'Remove ' + dupScan.rows.reduce((s, r) => s + r.extra, 0) + ' surplus line(s)'),
+      dupScan && /*#__PURE__*/React.createElement("span", { style: { fontSize: 11, color: MT } },
+        dupScan.checked + ' checked · ' + (dupScan.rows.length ? dupScan.rows.length + ' with a problem' : 'no duplicate or missing lines'))),
+    dupScan && dupScan.rows.length > 0 && /*#__PURE__*/React.createElement("div", { style: { marginTop: 8, maxHeight: 220, overflowY: 'auto', fontSize: 11, border: `1px solid ${BDR}`, borderRadius: 6 } },
+      dupScan.rows.map(r => /*#__PURE__*/React.createElement("div", { key: r.id, style: { display: 'flex', gap: 12, padding: '4px 8px', borderBottom: `1px solid ${BDR}` } },
+        /*#__PURE__*/React.createElement("b", { style: { minWidth: 190 } }, r.ceNum || ('#' + r.id)),
+        r.extra ? /*#__PURE__*/React.createElement("span", { style: { color: ERR } }, r.extra + ' surplus line(s)') : null,
+        r.missing ? /*#__PURE__*/React.createElement("span", { style: { color: '#d97706' } }, r.missing + ' line(s) missing — open it from the browser that saved it and save again') : null)))),
   ), (USE_SP || getSiteURL()) && /*#__PURE__*/React.createElement("div", {
     style: {
       ...CS,

@@ -3442,6 +3442,7 @@ function App({
       return true;
     }
     if (!mayChange(dup.id, null, dup)) { showToast(notYours(num, dup), true); return false; }
+    let _drift = null;
     try {
       const full = await dbLoadCE(dup.id);
       if (full && apvFigSig(full) !== apvFigSig(e)) {
@@ -3472,8 +3473,18 @@ function App({
         try {
           const back = await dbLoadCE(dup.id);
           if (back && !back._partial && apvFigSig(back) !== apv.figSig) {
-            const fixed = {...apv, figSig: apvFigSig(back), contentSig: apvContentSig(back)};
-            if (await dbPatchCEInfo(dup.id, {...(back.info || {}), approval: fixed})) apv = fixed;
+            const backF = apvFigures(back);
+            if (apv.figures && !apvSameTotal(apv.figures.total, backF.total)) {
+              /* Not rounding: what came back is a different CE from the one submitted (a line counted twice, a line lost). Routing it would put
+                 figures in front of the approvers that nobody costed, and re-stamping the fingerprint would only make them look right. */
+              const _me = _apvMe();
+              const bad = {...apv, state: 'withdrawn', lines: {}, log: [...(apv.log || []), {..._me, action: 'withdrawn', comment: 'Not routed: it was submitted at P' + apv.figures.total.toLocaleString('en-PH', {minimumFractionDigits: 2}) + ' but the saved copy adds up to P' + backF.total.toLocaleString('en-PH', {minimumFractionDigits: 2})}]};
+              try { await dbPatchCEInfo(dup.id, {...(back.info || {}), approval: bad}); } catch(_e){logSwallowed('App:apvDrift',_e);}
+              apv = bad; _drift = {was: apv.figures.total, now: backF.total};
+            } else {
+              const fixed = {...apv, figSig: apvFigSig(back), figures: backF, contentSig: apvContentSig(back)};
+              if (await dbPatchCEInfo(dup.id, {...(back.info || {}), approval: fixed})) apv = fixed;
+            }
           }
         } catch(_e){logSwallowed('App:L3119',_e);}
       }
@@ -3483,6 +3494,7 @@ function App({
         ...(apv.state === 'pending' && !Object.keys(apv.lines || {}).length && (monData[dup.id] || {}).status !== 'For Approval' ? { status: 'For Approval' } : {})
       });
       loadHist();
+      if (_drift) { showToast('Not routed. ' + num + ' adds up to P' + _drift.was.toLocaleString('en-PH', {minimumFractionDigits: 2}) + ' on your screen, but the copy saved to SharePoint adds up to P' + _drift.now.toLocaleString('en-PH', {minimumFractionDigits: 2}) + '. Nobody was asked to sign it. Open it again and compare the lines (a line may be counted twice), then submit again.', true); return false; }
       if (res && res.sp === false) { showToast('Stored in this browser only — SharePoint did not accept it, so approvers cannot see it yet.', true); return false; }
       return true;
     } catch (ex) { showToast('Could not update the approval: ' + ex.message, true); return false; }
@@ -3545,7 +3557,7 @@ function App({
         ...(nt.noEmail.length ? ['', '\u26A0 No email on their account, so no Teams message can reach them:', ...nt.noEmail.map(x => '  \u2022 ' + x), 'Add it in Admin \u2192 Users, or tell them yourself.'] : []),
         '', 'Nobody is notified until you submit.'].join('\n');
       if (!await uiConfirm(msg, {ok: 'Submit for approval', danger: false})) return; }
-    const apv = { state: 'pending', submittedAt: me.at, submittedBy: me.by, submittedByName: me.byName, figSig: apvFigSig(_e0), contentSig: apvContentSig(_e0), lines: _kept,
+    const apv = { state: 'pending', submittedAt: me.at, submittedBy: me.by, submittedByName: me.byName, figSig: apvFigSig(_e0), figures: apvFigures(_e0), contentSig: apvContentSig(_e0), lines: _kept,
       skipped: (info.approval && info.approval.skipped) || {},
       log: [...((info.approval && info.approval.log) || []), {...me, action: 'submitted', kept: _keptN}] };
     const ok = await apvPersist(apv, _keptN ? {...signatures} : apvStripSigs(approvers, signatures));
@@ -3601,7 +3613,7 @@ function App({
          would be saved with its missing lines gone for good. */
       if (full._partial) { showToast('This CE did not arrive complete — ' + (full._missingRows || 'some') + ' line(s) are missing, and signing it would save it that way. Refresh and open it again.', true); return false; }
       if (apvFigSig(full) !== a0.figSig) {
-        showToast('The figures changed after it was submitted (it now totals ' + 'P' + N(N(full.grand) || computeCEGrand(full)).toLocaleString('en-PH', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ') — it has to be submitted again.', true);
+        showToast('The figures changed after it was submitted' + (a0.figures ? ' (submitted at P' + N(a0.figures.total).toLocaleString('en-PH', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ')' : '') + ' — it now totals ' + 'P' + N(computeCEGrand(full)).toLocaleString('en-PH', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + '. It has to be submitted again.', true);
         return false;
       }
       const me = _apvMe();
@@ -3631,7 +3643,32 @@ function App({
          the first signature. Read it once more at the last moment and fold
          the two together. */
       let out = {...full, info: inf, signatures: sigs};
+      /* The approval is written on its own, from a fresh read of the CE's header: a signature must never rewrite the line items, because two
+         signatures a minute apart used to leave two copies of every line behind. A CE that moved on meanwhile (withdrawn, resubmitted) is
+         refused, not overwritten. */
+      let _res = null;
       try {
+        _res = await dbPatchCEApproval(ceId, cur => {
+          const aN = cur.info && cur.info.approval;
+          if (!aN || aN.state !== 'pending' || aN.figSig !== a0.figSig) return null;
+          const appr = (cur.approvers && cur.approvers.length) ? cur.approvers : full.approvers;
+          let ap = apv, sg = sigs;
+          if (!(action === 'approve' && aN.lines && aN.lines[line.id])) {
+            const merged = {...apv, lines: {...(aN.lines || {}), ...apv.lines}, log: apvMergeLog(aN.log, apv.log)};
+            if (action === 'approve') {
+              merged.state = apvStatus(appr, merged).done ? 'approved' : 'pending';
+              sg = {...(cur.signatures || {}), [line.id]: sigs[line.id]};
+            } else sg = apvStripSigs(appr, cur.signatures || {});
+            ap = merged;
+          }
+          return {info: {...cur.info, approval: ap}, signatures: sg};
+        });
+      } catch (ex) { showToast('Could not record that: ' + ex.message, true); return false; }
+      if (_res && _res.skipped) { showToast('This CE changed while you were signing it (it was withdrawn or submitted again). Reopen it and try again.', true); return false; }
+      if (_res && _res.ok) {
+        apv = _res.info.approval; sigs = _res.signatures;
+        out = {...full, info: {...inf, approval: apv}, signatures: sigs};
+      } else try {
         const now = await dbLoadCE(ceId);
         const aN = now && now.info && now.info.approval;
         if (now && !now._partial && aN && aN.state === 'pending' && !(action === 'approve' && aN.lines && aN.lines[line.id])) {
@@ -3646,7 +3683,7 @@ function App({
           apv = merged; sigs = out.signatures;
         }
       } catch(_e){logSwallowed('App:L3257',_e);}
-      const res = await spWithRetry(() => dbSaveHistory({...out, grand: N(out.grand) || computeCEGrand(out)}));
+      const res = (_res && _res.ok) ? {sp: true} : await spWithRetry(() => dbSaveHistory({...out, grand: N(out.grand) || computeCEGrand(out)}));
       updateMon(ceId, {
         apv: apvMirror(out.approvers || full.approvers, apv),
         ...(action === 'return' ? { remarks: '↩ Returned by ' + me.byName + ': ' + opt.comment }
@@ -3665,6 +3702,22 @@ function App({
      ask Monitoring alone, so an approver whose mirror was never written, or
      was written stale, had no way to sign at all. Ask the CE itself, and
      put the mirror right while we are there. */
+  /* What the viewer's CE adds up to against what was submitted and what is stored, read from the same loader the approver signs from. */
+  const [viewFig, setViewFig] = useState(null);
+  useEffect(() => {
+    setViewFig(null);
+    const id = (viewCE && !viewCE.draftKey && typeof viewCE.id === 'number') ? viewCE.id : null;
+    if (id == null) return;
+    let off = false;
+    (async () => {
+      try {
+        const full = await dbLoadCE(id);
+        if (off || !full || full._partial) return;
+        setViewFig(apvViewFigures(full));
+      } catch(_e){logSwallowed('App:viewFig',_e);}
+    })();
+    return () => { off = true; };
+  }, [viewCE && viewCE.id, viewCE && viewCE.k]);
   const [viewApvTurn, setViewApvTurn] = useState(false);
   useEffect(() => {
     setViewApvTurn(false);
@@ -3719,7 +3772,15 @@ function App({
         delete apvN.skipped[lineId];
       }
       if (apvStatus(appr, apvN).done) apvN.state = 'approved';
-      const res = await spWithRetry(() => dbSaveHistory({...full, approvers: appr, info: {...inf, approval: apvN}, grand: N(full.grand) || computeCEGrand(full)}));
+      /* Only the routing changes, so only the routing is written. */
+      let _pr;
+      try { _pr = await dbPatchCEApproval(ceId, cur => {
+        const aN = cur.info && cur.info.approval;
+        if (!aN || aN.state !== 'pending' || aN.figSig !== a0.figSig) return null;
+        return {info: {...cur.info, approval: apvN}, approvers: appr};
+      }); } catch (ex) { showToast('Could not change that signatory: ' + ex.message, true); return false; }
+      if (_pr && _pr.skipped) { showToast('This CE changed meanwhile (withdrawn or submitted again) - reopen it and try again.', true); return false; }
+      const res = (_pr && _pr.ok) ? {sp: true} : await spWithRetry(() => dbSaveHistory({...full, approvers: appr, info: {...inf, approval: apvN}, grand: N(full.grand) || computeCEGrand(full)}));
       updateMon(ceId, {apv: apvMirror(appr, apvN), ...(apvN.state === 'approved' ? {status: 'Approved'} : {})});
       auditLog('apv_' + action, inf.ceNum + ' - ' + (ln.title || ln.role || lineId), currentUser?.username);
       setApprovers(appr); setInfo(p => ({...p, approval: apvN}));
@@ -6019,7 +6080,7 @@ viewCE && /*#__PURE__*/React.createElement("div", {style:{position:'fixed',inset
         title: "Drawings, TOR and the rest of the papers attached to this CE",
         onClick: () => { if (attachPanel === viewCE.id) setAttachPanel(null); else openAttachPanel(viewCE.id); }
       }, "📎 Files"),
-      !viewCE.draftKey && (apvMonWaitsOn(monData[viewCE.id], currentUser.username) || viewApvTurn) && /*#__PURE__*/React.createElement("button", {style:{...btn('ok',true),opacity:apvBusy?.6:1},disabled:!!apvBusy,title:apvBusy?"Saving your signature — a moment":"Sign the CE shown here",onClick:()=>{if(!apvBusy)apvStartSign(viewCE.id);}}, apvBusy ? "✍ Signing…" : "✍ Approve & Sign"),
+      !viewCE.draftKey && (apvMonWaitsOn(monData[viewCE.id], currentUser.username) || viewApvTurn) && /*#__PURE__*/React.createElement("button", {style:{...btn('ok',true),opacity:(apvBusy||(viewFig&&viewFig.stale))?.5:1},disabled:!!apvBusy||!!(viewFig&&viewFig.stale),title:apvBusy?"Saving your signature — a moment":(viewFig&&viewFig.stale)?"This CE no longer adds up to what was submitted — do not sign it":"Sign the CE shown here",onClick:()=>{if(!apvBusy)apvStartSign(viewCE.id);}}, apvBusy ? "✍ Signing…" : "✍ Approve & Sign"),
       !viewCE.draftKey && ((monData[viewCE.id]||{}).apv||{}).state==='pending' && ((((monData[viewCE.id]||{}).apv||{}).waiting||[]).includes(currentUser.username) || isAdmin) && /*#__PURE__*/React.createElement("button", {style:btn('def',true),title:"Send it back to the estimator with a comment",onClick:()=>apvStartReturn(viewCE.id)}, "↩ Return"),
       /*#__PURE__*/React.createElement("button", {style:btn('def',true),title:"Print or save this CE as PDF",onClick:()=>{try{
       /* The viewer prints an iframe, and the browser names the PDF after the
@@ -6039,6 +6100,10 @@ viewCE && /*#__PURE__*/React.createElement("div", {style:{position:'fixed',inset
       })(0);
     }catch(ex){showToast('Could not print: '+ex.message,true);}}}, "🖨 Print"),
       /*#__PURE__*/React.createElement("button", {style:btn('def',true),onClick:()=>setViewCE(null)}, "✕ Close")),
+    viewFig && (viewFig.stale || viewFig.drift) && /*#__PURE__*/React.createElement("div", {style:{fontSize:11.5,lineHeight:1.5,padding:'6px 10px',borderRadius:6,border:'1px solid '+(viewFig.stale?ERR:'#d97706'),background:viewFig.stale?'#dc262622':'#d9770622',color:viewFig.stale?ERR:'#d97706'}},
+      viewFig.stale
+        ? "⚠ Do not sign. " + (viewFig.submitted != null ? "It was submitted at P" + viewFig.submitted.toLocaleString('en-PH',{minimumFractionDigits:2}) + ", but the lines now add up to P" : "The figures changed after it was submitted; the lines now add up to P") + viewFig.now.toLocaleString('en-PH',{minimumFractionDigits:2}) + ". The estimator has to check it and submit it again."
+        : "The saved total (P" + viewFig.stored.toLocaleString('en-PH',{minimumFractionDigits:2}) + ") is not what its lines add up to (P" + viewFig.now.toLocaleString('en-PH',{minimumFractionDigits:2}) + "). Tell the estimator before relying on either."),
     /*#__PURE__*/React.createElement("iframe", {key:viewCE.k||0, id:'shic-view-ce', title:'CE ' + (viewCE.ceNum || ''), src: window.location.pathname + (viewCE.draftKey ? '?viewdraft=' + encodeURIComponent(viewCE.draftKey) + '&as=view' : '?print=' + viewCE.id + '&as=view'), style:{flex:1,width:'100%',border:'1px solid '+BDR,borderRadius:6,background:'#fff'}}))),
 
 /* ── Feature 3: Revision Diff Modal ── */

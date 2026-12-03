@@ -22,11 +22,11 @@ const chgSrc = helpers.slice(helpers.indexOf('function ceChangedSince'), helpers
 (async () => {
   /* ---- 1. CE save guard ---- */
   console.log('a CE someone else saved after it was read here:');
-  const saveSrc = grab(/async function dbSaveHistory\(e,opts\)\{[\s\S]*?\n(?=\/\* Patch ONLY the stored grand total)/, 'dbSaveHistory');
+  const saveSrc = grab(/async function _dbSaveHistoryRaw\(e,opts\)\{[\s\S]*?\n(?=\/\* One save of a given CE at a time)/, '_dbSaveHistoryRaw');
   const calls = [];
   let row = { Id: 5, shicSavedAt: '2026-10-07T08:00:00.000Z', shicSavedBy: 'ana' };
   const mkSave = () => new Function('spGet', 'spPost', 'spPatch', 'spDelete', 'spList', 'spWithRetry', 'USE_SP', 'getSiteURL', 'LS', 'logSwallowed', 'cePut', '_spInvalidateBigList', '_rowKeysOf', '_shDump', '_srcDump', '_spGetByCE',
-    'let _spFailReason="";' + chgSrc + ';' + saveSrc + '; return dbSaveHistory;')(
+    'let _spFailReason="";' + chgSrc + ';' + saveSrc + '; return _dbSaveHistoryRaw;')(
     async () => [row],
     async (...a) => { calls.push(['post', ...a]); return { Id: 9 }; },
     async (...a) => { calls.push(['patch', ...a]); },

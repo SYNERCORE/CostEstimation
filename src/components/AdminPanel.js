@@ -15,6 +15,7 @@
   const [recalcBusy, setRecalcBusy] = useState(false);
   const [dupScan, setDupScan] = useState(null);
   const [dupBusy, setDupBusy] = useState(false);
+  const [dupProg, setDupProg] = useState(null);
   /* Offline storage report: how much is held locally and how much of it exists
      ONLY here (never uploaded), which is the number that actually matters. */
   const [storage, setStorage] = useState(null);
@@ -298,10 +299,19 @@ They become ` + says)) return;
     setDupBusy(true); setDupScan(null);
     try {
       const list = await dbGetHistory(null, true);
-      const rows = []; let checked = 0;
-      for (const h of (list || [])) {
-        if (typeof h.id !== 'number') continue;
-        const a = await dbCeRowOrphans(h.id);
+      const rows = []; let checked = 0, done = 0;
+      const todo = (list || []).filter(h => typeof h.id === 'number');
+      setDupProg({ done: 0, total: todo.length, ceNum: '' });
+      /* Four at a time: each CE is three reads, and a few hundred in a row took minutes with nothing on screen to say it was moving. */
+      const results = [];
+      for (let i = 0; i < todo.length; i += 4) {
+        const batch = todo.slice(i, i + 4);
+        const got = await Promise.all(batch.map(h => dbCeRowOrphans(h.id)));
+        batch.forEach((h, j) => results.push([h, got[j]]));
+        done += batch.length;
+        setDupProg({ done, total: todo.length, ceNum: (batch[batch.length - 1].info && batch[batch.length - 1].info.ceNum) || batch[batch.length - 1].ceNum || '' });
+      }
+      for (const [h, a] of results) {
         if (!a) continue;
         checked++;
         if (a.orphans.length || a.missing) {
@@ -321,7 +331,7 @@ They become ` + says)) return;
       rows.sort((x, y) => y.extra - x.extra);
       setDupScan({ checked, rows });
     } catch (e) { setToast('Scan failed: ' + (e.message || e)); }
-    setDupBusy(false);
+    setDupBusy(false); setDupProg(null);
   };
   const sweepDupes = async () => {
     const fix = dupScan && dupScan.rows.filter(r => r.extra);
@@ -1085,6 +1095,10 @@ They become ` + says)) return;
       "A CE whose total keeps climbing, or that opens at more than it was saved at, usually has its lines stored twice (two saves overlapped). This looks for lines beyond what each CE's last save wrote. Scanning changes nothing; removing keeps every line the last save wrote."),
     /*#__PURE__*/React.createElement("div", { style: { display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' } },
       /*#__PURE__*/React.createElement("button", { style: btn('info'), onClick: scanDupes, disabled: dupBusy }, dupBusy ? 'Working...' : 'Scan for duplicate lines'),
+      dupBusy && dupProg && /*#__PURE__*/React.createElement("span", { style: { fontSize: 11, color: MT, minWidth: 260 } },
+        'Checked ' + dupProg.done + ' of ' + dupProg.total + ' (' + (dupProg.total ? Math.round(dupProg.done / dupProg.total * 100) : 0) + '%)' + (dupProg.ceNum ? ' · ' + dupProg.ceNum : '')),
+      dupBusy && dupProg && /*#__PURE__*/React.createElement("div", { style: { flexBasis: '100%', height: 4, background: BDR, borderRadius: 2, overflow: 'hidden' } },
+        /*#__PURE__*/React.createElement("div", { style: { height: '100%', width: (dupProg.total ? Math.round(dupProg.done / dupProg.total * 100) : 0) + '%', background: INFO, transition: 'width .2s' } })),
       dupScan && dupScan.rows.some(r => r.extra) && /*#__PURE__*/React.createElement("button", { style: btn('acc'), onClick: sweepDupes, disabled: dupBusy },
         'Remove ' + dupScan.rows.reduce((s, r) => s + r.extra, 0) + ' surplus line(s)'),
       dupScan && /*#__PURE__*/React.createElement("span", { style: { fontSize: 11, color: MT } },

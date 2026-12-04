@@ -106,5 +106,6 @@ const wrap = cut(db, 'const _ceSaveChain={};', '/* Delete the surplus lines');
   ck('a group is judged on its own rows only', other.groups.mats.extra === 0 && other.orphans.length === 1 && other.groups.tools.keys === 0);
   ck('the sweep can be run on its own, and scanned without writing', db.includes('async function dbSweepCERows(ceId){') && db.includes('async function dbCeRowOrphans(ceId){') && !/spDelete/.test(cut(db, 'async function dbCeRowOrphans(ceId){', 'const _shDump=')));
   ck('Admin can scan for duplicate lines and remove them', adm.includes("'Scan for duplicate lines'") && adm.includes('dbCeRowOrphans(h.id)') && adm.includes('dbSweepCERows(r.id)'));
+  ck('the duplicate-lines scan shows how far it has got', adm.includes("'Checked ' + dupProg.done + ' of ' + dupProg.total") && adm.includes('setDupProg({ done, total: todo.length'));
   process.exit(bad ? 1 : 0);
 })();

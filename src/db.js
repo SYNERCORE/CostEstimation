@@ -971,9 +971,10 @@ function _ceRowOrphans(rk,mR,rR){
   [['CE_MP','mp',mR||[]],['CE_Resources','tools',(rR||[]).filter(r=>r.shicTab==='tools')],['CE_Resources','mats',(rR||[]).filter(r=>r.shicTab==='mats')],['CE_Resources','ppe',(rR||[]).filter(r=>r.shicTab==='ppe')]].forEach(([list,k,rows])=>{
     const keys=rk&&rk[k];
     if(!Array.isArray(keys)){groups[k]={keys:null,found:0,extra:0,rows:rows.length};return;}
-    const pool=rows.slice();let found=0;
-    keys.forEach(([id,sig])=>{const i=pool.findIndex(r=>_rowSig(r)===sig);if(i>=0){pool.splice(i,1);found++;}});
-    if(found<keys.length){groups[k]={keys:keys.length,found,extra:0,rows:rows.length,missing:keys.length-found};return;}
+    const pool=rows.slice(),lost=[];let found=0;
+    keys.forEach(([id,sig])=>{const i=pool.findIndex(r=>_rowSig(r)===sig);if(i>=0){pool.splice(i,1);found++;}else lost.push(sig);});
+    /* A recorded line with no match, next to the stored lines nothing matched: put side by side they show what differs. */
+    if(found<keys.length){groups[k]={keys:keys.length,found,extra:0,rows:rows.length,missing:keys.length-found,lost:lost.slice(0,6),spare:pool.slice(0,8).map(_rowSig)};return;}
     pool.forEach(r=>orphans.push({list,Id:r.Id}));
     groups[k]={keys:keys.length,found,extra:pool.length,rows:rows.length};
   });

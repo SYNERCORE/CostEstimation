@@ -304,7 +304,19 @@ They become ` + says)) return;
         const a = await dbCeRowOrphans(h.id);
         if (!a) continue;
         checked++;
-        if (a.orphans.length || a.missing) rows.push({ id: h.id, ceNum: a.ceNum || (h.info && h.info.ceNum) || h.ceNum || '', extra: a.orphans.length, missing: a.missing });
+        if (a.orphans.length || a.missing) {
+          /* Per group: what the last save recorded, how many of those were found, how many rows are stored. Rows stored but not found means
+             the lines are there and differ from what was recorded; fewer rows than recorded means they never arrived. */
+          const names = { mp: 'manpower', tools: 'tools', mats: 'materials', ppe: 'PPE' };
+          const detail = Object.keys(a.groups).filter(k => a.groups[k].missing).map(k => {
+            const g = a.groups[k];
+            /* sig = tab|role|desc|shift|uom|rate|cost|qty|pax|days|task */
+            const fmt = s => { const f = String(s).split('|'); return (f[2] || f[1] || '?') + ' qty ' + (f[7] !== '0' ? f[7] : f[8]) + ' @ ' + (f[6] !== '0' ? f[6] : f[5]) + (f[9] !== '0' ? ' x' + f[9] + 'd' : ''); };
+            return names[k] + ': saved ' + g.keys + ', matched ' + g.found + ', stored ' + g.rows + (g.rows >= g.keys ? ' (present but different)' : ' (not all arrived)') +
+              ' [recorded, not found: ' + (g.lost || []).slice(0, 4).map(fmt).join('; ') + '] [stored, unmatched: ' + (g.spare || []).slice(0, 4).map(fmt).join('; ') + ']';
+          }).join(' · ');
+          rows.push({ id: h.id, ceNum: a.ceNum || (h.info && h.info.ceNum) || h.ceNum || '', extra: a.orphans.length, missing: a.missing, detail });
+        }
       }
       rows.sort((x, y) => y.extra - x.extra);
       setDupScan({ checked, rows });
@@ -1081,7 +1093,7 @@ They become ` + says)) return;
       dupScan.rows.map(r => /*#__PURE__*/React.createElement("div", { key: r.id, style: { display: 'flex', gap: 12, padding: '4px 8px', borderBottom: `1px solid ${BDR}` } },
         /*#__PURE__*/React.createElement("b", { style: { minWidth: 190 } }, r.ceNum || ('#' + r.id)),
         r.extra ? /*#__PURE__*/React.createElement("span", { style: { color: ERR } }, r.extra + ' surplus line(s)') : null,
-        r.missing ? /*#__PURE__*/React.createElement("span", { style: { color: '#d97706' } }, r.missing + ' line(s) missing — open it from the browser that saved it and save again') : null)))),
+        r.missing ? /*#__PURE__*/React.createElement("span", { style: { color: '#d97706' } }, r.missing + ' line(s) missing' + (r.detail ? ' — ' + r.detail : '') + '. Open it from the browser that saved it and save again.') : null)))),
   ), (USE_SP || getSiteURL()) && /*#__PURE__*/React.createElement("div", {
     style: {
       ...CS,

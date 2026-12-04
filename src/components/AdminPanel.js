@@ -16,6 +16,7 @@
   const [dupScan, setDupScan] = useState(null);
   const [dupBusy, setDupBusy] = useState(false);
   const [dupProg, setDupProg] = useState(null);
+  const [dupFind, setDupFind] = useState('');
   /* Offline storage report: how much is held locally and how much of it exists
      ONLY here (never uploaded), which is the number that actually matters. */
   const [storage, setStorage] = useState(null);
@@ -1103,8 +1104,9 @@ They become ` + says)) return;
         'Remove ' + dupScan.rows.reduce((s, r) => s + r.extra, 0) + ' surplus line(s)'),
       dupScan && /*#__PURE__*/React.createElement("span", { style: { fontSize: 11, color: MT } },
         dupScan.checked + ' checked · ' + (dupScan.rows.length ? dupScan.rows.length + ' with a problem' : 'no duplicate or missing lines'))),
-    dupScan && dupScan.rows.length > 0 && /*#__PURE__*/React.createElement("div", { style: { marginTop: 8, maxHeight: 220, overflowY: 'auto', fontSize: 11, border: `1px solid ${BDR}`, borderRadius: 6 } },
-      dupScan.rows.map(r => /*#__PURE__*/React.createElement("div", { key: r.id, style: { display: 'flex', gap: 12, padding: '4px 8px', borderBottom: `1px solid ${BDR}` } },
+    dupScan && dupScan.rows.length > 0 && /*#__PURE__*/React.createElement("input", { style: { marginTop: 8, width: 260, fontSize: 11, padding: '4px 8px', borderRadius: 6, border: `1px solid ${BDR}`, background: SURF, color: 'inherit' }, placeholder: 'Find a CE number, e.g. 1304', value: dupFind, onChange: ev => setDupFind(ev.target.value) }),
+    dupScan && dupScan.rows.length > 0 && /*#__PURE__*/React.createElement("div", { style: { marginTop: 8, maxHeight: 320, overflowY: 'auto', fontSize: 11, border: `1px solid ${BDR}`, borderRadius: 6 } },
+      dupScan.rows.filter(r => !dupFind.trim() || String(r.ceNum).toUpperCase().includes(dupFind.trim().toUpperCase())).map(r => /*#__PURE__*/React.createElement("div", { key: r.id, style: { display: 'flex', gap: 12, padding: '4px 8px', borderBottom: `1px solid ${BDR}` } },
         /*#__PURE__*/React.createElement("b", { style: { minWidth: 190 } }, r.ceNum || ('#' + r.id)),
         r.extra ? /*#__PURE__*/React.createElement("span", { style: { color: ERR } }, r.extra + ' surplus line(s)') : null,
         r.missing ? /*#__PURE__*/React.createElement("span", { style: { color: '#d97706' } }, r.missing + ' line(s) missing' + (r.detail ? ' — ' + r.detail : '') + '. Open it from the browser that saved it and save again.') : null)))),

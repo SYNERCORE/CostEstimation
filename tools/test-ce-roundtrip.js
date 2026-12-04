@@ -20,7 +20,7 @@ const grab = (src, re) => { const m = src.match(re); if (!m) throw new Error('no
 let _u = 0;
 const uid = () => 'u' + (++_u);
 const lib = new Function('uid',
-  grab(db, /const _rowSig=[^\n]*/) + '\n' +
+  grab(db, /const _rowSig=[^\n]*/) + '\n' + grab(db, /const _sigN=[^\n]*/) + '\n' + grab(db, /const _rowSigN=[^\n]*/) + '\n' +
   grab(db, /function _rowKeysOf\(e\)\{[\s\S]*?\n\}/) + '\n' +
   grab(db, /function _rowOrder\(rows,keys\)\{[\s\S]*?\n\}/) + '\n' +
   grab(db, /const _shDump=[^\n]*/) + '\n' + grab(db, /const _shParse=[^\n]*/) + '\n' +

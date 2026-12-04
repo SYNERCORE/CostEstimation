@@ -943,6 +943,12 @@ async function dbGetHistory(username,isAdmin,keep){if(USE_SP||getSiteURL()){try{
    rows back to it. Identical rows are interchangeable, so a signature match is
    exact. A CE saved before this has no list and keeps SharePoint order. */
 const _rowSig=(r)=>[r.shicTab||'',r.shicRole||'',r.shicDesc||'',r.shicShift||'',r.shicUOM||'',Number(r.shicRate)||0,Number(r.shicCost)||0,Number(r.shicQty)||0,Number(r.shicPax)||0,Number(r.shicDays)||0,r.shicTaskId||''].join('|');
+/* The same signature with its numbers rounded to six decimals. SharePoint hands a stored number back with fewer digits than JavaScript wrote
+   (459.8333333333333 comes back 459.833333333333), so an exact comparison called a line that was present "missing", on every tool with a
+   computed unit cost. A signature is tab|role|desc|shift|uom|rate|cost|qty|pax|days|task; desc may hold a bar, so the numbers are found
+   from the end. */
+const _sigN=s=>{const f=String(s).split('|');if(f.length<11)return String(s);const t=f.length-8;[t+2,t+3,t+4,t+5,t+6].forEach(i=>{f[i]=String(Math.round((Number(f[i])||0)*1e6)/1e6);});return f.join('|');};
+const _rowSigN=r=>r._sg||(r._sg=_sigN(_rowSig(r)));
 function _rowKeysOf(e){
   const mp=(e.mp||[]).filter(r=>r.role).map(r=>[r.id,_rowSig({shicRole:r.role,shicRate:r.rate||0,shicShift:r.shift||'regular_day',shicDays:r.days||1,shicPax:r.pax||1,shicTaskId:r.taskId||''})]);
   const res=(tab,list,days)=>(list||[]).filter(r=>r.desc).map(r=>[r.id,_rowSig({shicTab:tab,shicDesc:r.desc,shicQty:r.qty||1,shicUOM:r.uom||'Lot',shicCost:r.cost||0,shicDays:days?(r.days||1):0,shicTaskId:r.taskId||''})]);
@@ -952,7 +958,7 @@ let _rowOrphans=0,_rowDrop=false,_rowMissing=0;
 function _rowOrder(rows,keys){
   if(!Array.isArray(keys)||!keys.length)return rows.map(r=>({r,id:null}));
   const pool=rows.slice(),out=[];
-  keys.forEach(([id,sig])=>{const i=pool.findIndex(r=>_rowSig(r)===sig);if(i>=0)out.push({r:pool.splice(i,1)[0],id});});
+  keys.forEach(([id,sig])=>{const k=_sigN(sig);const i=pool.findIndex(r=>_rowSigN(r)===k);if(i>=0)out.push({r:pool.splice(i,1)[0],id});});
   /* Every row the last save wrote was found, so anything left over is an
      orphan: a row an earlier save failed to delete. Counting it multiplied the
      CE -- one SY3 CE saved at P745,593 opened at P2,075,492. The next save
@@ -972,7 +978,7 @@ function _ceRowOrphans(rk,mR,rR){
     const keys=rk&&rk[k];
     if(!Array.isArray(keys)){groups[k]={keys:null,found:0,extra:0,rows:rows.length};return;}
     const pool=rows.slice(),lost=[];let found=0;
-    keys.forEach(([id,sig])=>{const i=pool.findIndex(r=>_rowSig(r)===sig);if(i>=0){pool.splice(i,1);found++;}else lost.push(sig);});
+    keys.forEach(([id,sig])=>{const k=_sigN(sig);const i=pool.findIndex(r=>_rowSigN(r)===k);if(i>=0){pool.splice(i,1);found++;}else lost.push(sig);});
     /* A recorded line with no match, next to the stored lines nothing matched: put side by side they show what differs. */
     if(found<keys.length){groups[k]={keys:keys.length,found,extra:0,rows:rows.length,missing:keys.length-found,lost:lost.slice(0,6),spare:pool.slice(0,8).map(_rowSig)};return;}
     pool.forEach(r=>orphans.push({list,Id:r.Id}));

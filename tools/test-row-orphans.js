@@ -7,7 +7,7 @@ const fs = require('fs'), vm = require('vm');
 const db = fs.readFileSync('src/db.js', 'utf8');
 const grab = re => (db.match(re) || [''])[0];
 const ctx = {}; vm.createContext(ctx);
-vm.runInContext(grab(/const _rowSig=.*/) + '\nlet _rowOrphans=0,_rowDrop=true,_rowMissing=0;\n' + grab(/function _rowOrder[\s\S]*?\n\}/) + ';this.O=_rowOrder;this.S=_rowSig;this.N=()=>_rowOrphans;', ctx);
+vm.runInContext(grab(/const _rowSig=.*/) + '\n' + grab(/const _sigN=.*/) + '\n' + grab(/const _rowSigN=.*/) + '\nlet _rowOrphans=0,_rowDrop=true,_rowMissing=0;\n' + grab(/function _rowOrder[\s\S]*?\n\}/) + ';this.O=_rowOrder;this.S=_rowSig;this.N=()=>_rowOrphans;', ctx);
 let bad = 0; const ck = (n, c) => { console.log((c ? '  PASS  ' : '  FAIL  ') + n); if (!c) bad++; };
 const row = d => ({ shicTab: 'tools', shicDesc: d, shicQty: 1, shicUOM: 'Lot', shicCost: 100, shicDays: 1, shicTaskId: '' });
 const a = row('A'), b = row('B'), a2 = row('A'), c = row('C');

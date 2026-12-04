@@ -106,6 +106,17 @@ const wrap = cut(db, 'const _ceSaveChain={};', '/* Delete the surplus lines');
   ck('a group is judged on its own rows only', other.groups.mats.extra === 0 && other.orphans.length === 1 && other.groups.tools.keys === 0);
   ck('the sweep can be run on its own, and scanned without writing', db.includes('async function dbSweepCERows(ceId){') && db.includes('async function dbCeRowOrphans(ceId){') && !/spDelete/.test(cut(db, 'async function dbCeRowOrphans(ceId){', 'const _shDump=')));
   ck('Admin can scan for duplicate lines and remove them', adm.includes("'Scan for duplicate lines'") && adm.includes('dbCeRowOrphans(h.id)') && adm.includes('dbSweepCERows(r.id)'));
+  /* SharePoint returns 459.8333333333333 as 459.833333333333: that is the same line, not a missing one. */
+  const sig2 = cut(db, 'const _rowSig=(r)=>', 'function _rowKeysOf(e){');
+  const S = new Function(sig2 + ';return {_rowSig,_sigN,_rowSigN,_ceRowOrphans:' + cut(db, 'function _ceRowOrphans(rk,mR,rR){', 'async function _ceRowAudit').replace(/^function _ceRowOrphans/, 'function') + '};')();
+  const tool = (Id, cost) => ({ Id, shicTab: 'tools', shicDesc: 'EMERY CLOTH GRIT 1000 X 600MM | W', shicQty: 1, shicUOM: 'Lot', shicCost: cost, shicDays: 1, shicTaskId: '' });
+  const written = S._rowSig({ shicTab: 'tools', shicDesc: 'EMERY CLOTH GRIT 1000 X 600MM | W', shicQty: 1, shicUOM: 'Lot', shicCost: 459.8333333333333, shicDays: 1, shicTaskId: '' });
+  const back = S._ceRowOrphans({ mp: [], tools: [['i1', written]], mats: [], ppe: [] }, [], [tool(1, 459.833333333333)]);
+  ck('a stored number that came back with fewer digits is the same line', back.groups.tools.found === 1 && !back.groups.tools.missing);
+  const differ = S._ceRowOrphans({ mp: [], tools: [['i1', written]], mats: [], ppe: [] }, [], [tool(1, 460.83)]);
+  ck('a genuinely different cost is still not matched', differ.groups.tools.missing === 1);
+  ck('a description holding a bar does not shift the numbers', S._sigN(written).split('|').includes('459.833333'));
+  ck('the duplicate-lines list can be searched by CE number', adm.includes("placeholder: 'Find a CE number, e.g. 1304'"));
   ck('the duplicate-lines scan shows how far it has got', adm.includes("'Checked ' + dupProg.done + ' of ' + dupProg.total") && adm.includes('setDupProg({ done, total: todo.length'));
   process.exit(bad ? 1 : 0);
 })();

@@ -2938,7 +2938,7 @@ function App({
       }
       if (_wipes) {
         const _now = new Date().toISOString(), _had = Object.keys(_apv.lines || {}).length;
-        const _na = {..._apv, state: 'pending', figSig: apvFigSig(_entry), contentSig: apvContentSig(_entry), lines: {}, submittedAt: _now,
+        const _na = {..._apv, state: 'pending', figSig: apvFigSig(_entry), figures: apvFigures(_entry), contentSig: apvContentSig(_entry), lines: {}, submittedAt: _now,
           log: [...(_apv.log || []), {at: _now, by: currentUser.username, byName: currentUser.name || currentUser.username, action: 'reset', comment: 'CE changed'}]};
         _entry.info = {..._entry.info, approval: _na};
         /* Every signature, hand-drawn ones included: each was put to the CE as it was. */
@@ -3304,10 +3304,21 @@ function App({
     };
     dbReserveCeNumber(prefix, history, ceNums, currentUser?.username, apply).then(apply).catch(_e => logSwallowed('App:claimCeNum', _e));
   };
-  const handleClone = (e) => {
-    const d = e.data || e;
+  /* A row of the CE list carries no line items, so handleLoad went and fetched the saved CE itself -- and threw away everything Clone and Revise
+     had just changed on the row. What opened was the original: its number, its routing, its signatures. Read the whole CE first, then change it. */
+  const wholeCE = async d => {
+    if (d.tools !== undefined) return d;
+    let full = null;
+    if (typeof d.id === 'number' && (USE_SP || getSiteURL())) { try { full = await dbLoadCE(d.id); } catch (_e) { logSwallowed('App:wholeCE', _e); } }
+    if (!full || (full.tools === undefined && !full._archived)) full = LS.get('ce_cache:' + ((d.info && d.info.ceNum) || d.ceNum)) || null;
+    if (!full || (full.tools === undefined && !full._archived)) { showToast('Could not read ' + ((d.info && d.info.ceNum) || d.ceNum || 'that CE') + ' — nothing was copied. Check the connection and try again.', true); return null; }
+    return full;
+  };
+  const handleClone = async (e) => {
+    const d = await wholeCE(e.data || e);
+    if (!d) return;
     const _guess = nextCeNum(history, null, ceNums);
-    handleLoad({...d, _newQuote: true, signatures: apvStripSigs(d.approvers, d.signatures), info: {...(d.info || {}), approval: undefined, ceNum: _guess, date: new Date().toISOString().slice(0,10)}});
+    handleLoad({...d, savedAt: '', _newQuote: true, signatures: apvStripSigs(d.approvers, d.signatures), info: {...(d.info || {}), approval: undefined, ceNum: _guess, date: new Date().toISOString().slice(0,10)}});
     claimCeNum(null, _guess);
     showToast('Cloned — assigned new CE number.');
   };
@@ -3335,8 +3346,10 @@ function App({
     const newCeNum = base + sep + 'R' + (pad && nextRev < 10 ? '0' + nextRev : String(nextRev));
     const _why = await askRevisionReason(raw || newCeNum);
     if (!_why) return;
+    const s = await wholeCE(d);
+    if (!s) return;
     _revReason.current = {num: newCeNum.toUpperCase(), why: _why};
-    handleLoad({...d, signatures: apvStripSigs(d.approvers, d.signatures), info: {...(d.info || {}), approval: undefined, ceNum: newCeNum, revisionReason: _why, date: new Date().toISOString().slice(0,10)}});
+    handleLoad({...s, savedAt: '', signatures: apvStripSigs(s.approvers, s.signatures), info: {...(s.info || {}), approval: undefined, ceNum: newCeNum, revisionReason: _why, date: new Date().toISOString().slice(0,10)}});
     showToast('Revision ' + newCeNum + ' loaded — review & save when ready.');
   };
   /* ── Approval routing (approval.js) ── */

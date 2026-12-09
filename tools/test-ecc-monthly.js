@@ -49,7 +49,7 @@ ck('and so does the editor', /const eccMap = useMemo\(\(\) => eccByRow\(mp, rr\)
 
 ck('a request built out, or a clone, is a new quote on the new rule',
   /d\.info && d\.info\.request \? \{\.\.\.stampRates\(\), \.\.\.\(d\.rates \|\| \{\}\), eccRule: 'month'\}/.test(app) &&
-  /e && e\._newQuote \? \{\.\.\.\(d\.rates \|\| \{\}\), eccRule: 'month'\}/.test(app) && /handleLoad\(\{\.\.\.d, _newQuote: true,/.test(app));
+  /e && e\._newQuote \? \{\.\.\.\(d\.rates \|\| \{\}\), eccRule: 'month'\}/.test(app) && /handleLoad\(\{\.\.\.d, savedAt: '', _newQuote: true,/.test(app));
 
 console.log(bad ?'\n' + bad + ' FAILURE(S)' : '\nECC OK');
 process.exit(bad ? 1 : 0);

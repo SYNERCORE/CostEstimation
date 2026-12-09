@@ -42,7 +42,7 @@ const kept = A.apvStripSigs(ap, { a: 'x', b: 'y', e: 'z' });
 ck('clearing drops routed signatures only', !kept.a && !kept.b && kept.e === 'z');
 ck('a save with changed figures resets to step 1',
   /apvFigSig\(_entry\) !== _apv\.figSig/.test(app) &&
-  /const _na = \{\.\.\._apv, state: 'pending', figSig: apvFigSig\(_entry\), contentSig: apvContentSig\(_entry\), lines: \{\}/.test(app));
+  /const _na = \{\.\.\._apv, state: 'pending', figSig: apvFigSig\(_entry\), figures: apvFigures\(_entry\), contentSig: apvContentSig\(_entry\), lines: \{\}/.test(app));
 ck('a revision starts unapproved', /revSuffix \? \{ info: \(\(\{approval, \.\.\.r\}\)/.test(app));
 ck('clone and revise start unapproved', (app.match(/approval: undefined/g) || []).length >= 2);
 ck('signing checks the saved figures first', /apvFigSig\(full\) !== a0\.figSig/.test(app));

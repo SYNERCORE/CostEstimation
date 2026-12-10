@@ -188,6 +188,8 @@ function MonitoringPanel(ctx) {
   };
 
   return React.createElement("div", null, /*#__PURE__*/React.createElement("div", {
+    /* Pinned on a desktop only: see .mon-head in index.html. */
+    className: 'mon-head',
     style: {
       ...CS,
       borderColor: alpha(INFO, '44'),

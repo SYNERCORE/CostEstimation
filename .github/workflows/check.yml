@@ -601,5 +601,7 @@ jobs:
         run: node tools/test-clone-whole-ce.js
       - name: CE Monitoring header unpinned on phones
         run: node tools/test-mon-head-mobile.js
+      - name: Local copy never replaces approval
+        run: node tools/test-local-fallback.js
       - name: Every workflow step runs here
         run: node tools/check-ci-steps.js

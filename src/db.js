@@ -954,6 +954,12 @@ function _rowKeysOf(e){
   const res=(tab,list,days)=>(list||[]).filter(r=>r.desc).map(r=>[r.id,_rowSig({shicTab:tab,shicDesc:r.desc,shicQty:r.qty||1,shicUOM:r.uom||'Lot',shicCost:r.cost||0,shicDays:days?(r.days||1):0,shicTaskId:r.taskId||''})]);
   return {mp,tools:res('tools',e.tools,true),mats:res('mats',e.mats),ppe:res('ppe',e.ppe)};
 }
+/* True when a copy holds exactly the lines the header says the last save wrote. A matching total is not enough: an older copy can add up the same. */
+function _sameLines(rk,e){
+  if(!rk||!e)return false;
+  const mine=_rowKeysOf(e),list=a=>(a||[]).map(x=>_sigN(x[1])).sort().join('\n');
+  return ['mp','tools','mats','ppe'].every(k=>list(rk[k])===list(mine[k]));
+}
 let _rowOrphans=0,_rowDrop=false,_rowMissing=0;
 function _rowOrder(rows,keys){
   if(!Array.isArray(keys)||!keys.length)return rows.map(r=>({r,id:null}));
@@ -1148,17 +1154,29 @@ async function dbLoadCE(id){
    failed to delete, or real rows the keys do not describe. Only the saved
    total can tell which: build the CE both ways and keep the one that matches
    it. If neither does, nothing is dropped and the figures are reported. */
-_rowOrphans=0;_rowDrop=false;_rowMissing=0;let _ce=_assembleCE(h,mR,rR);const _extra=_rowOrphans,_missing=_rowMissing;if(_arch&&_ce.info)delete _ce.info.archived;
+_rowOrphans=0;_rowDrop=false;_rowMissing=0;let _ce=_assembleCE(h,mR,rR);const _extra=_rowOrphans;let _missing=_rowMissing;if(_arch&&_ce.info)delete _ce.info.archived;
 /* An interrupted save: the header (and its total) reached SharePoint but some
    of its lines did not. The saving browser kept the whole CE locally, so if
    this is that browser, open that copy instead of the partial one. */
 let _partial=false;
 if(_missing&&typeof computeCEGrand==='function'){
   const _tgt=Number(h.shicTotal)||0,_num=String(_ce.info.ceNum||'').trim().toUpperCase();
-  let _loc=null;try{_loc=(await ceAll()).filter(r=>r&&String((r.info&&r.info.ceNum)||r.ceNum||'').trim().toUpperCase()===_num)
-    .find(r=>Math.abs(computeCEGrand(r)-_tgt)<=Math.max(1,_tgt*0.001));}catch(_){logSwallowed('db:dbLoadCE',_);}
-  if(_loc){_ce={..._loc,id:h.Id};setTimeout(()=>(window._shicToast||console.warn)(_ce.info.ceNum+': only part of its last save reached SharePoint. Opened the complete copy kept in this browser — SAVE it now to upload the missing lines.',true),800);}
-  else{_partial=true;_ce._partial=true;_ce._missingRows=_missing;setTimeout(()=>(window._shicToast||console.warn)(_ce.info.ceNum+': its last save was interrupted — '+_missing+' line(s) never reached SharePoint, so it adds up to less than its saved total. Do not save it from here. The complete copy is in the browser of '+(h.shicSavedBy||'whoever saved it')+': they should open the app and run Push All Local Data (Users tab).',true),800);}
+  let _rk=null;try{_rk=(h.shicMisc?JSON.parse(h.shicMisc):{})._rowKeys||null;}catch(_){logSwallowed('db:dbLoadCE',_);}
+  /* What did not match, for whoever has to find out why. */
+  console.warn('dbLoadCE '+_num+': unmatched lines '+JSON.stringify(_ceRowOrphans(_rk,mR,rR).groups));
+  const _cnt={mp:mR.length};['tools','mats','ppe'].forEach(k=>{_cnt[k]=rR.filter(r=>r.shicTab===k).length;});
+  if(_rk&&Object.keys(_cnt).every(k=>_cnt[k]>=(_rk[k]||[]).length)&&Math.abs(computeCEGrand(_ce)-_tgt)<=Math.max(1,_tgt*0.001)){
+    /* Every line is there and they add up to the saved total: they only read back differently. Nothing is missing. */
+    _missing=0;
+  }else{
+    let _loc=null;try{_loc=(await ceAll()).filter(r=>r&&String((r.info&&r.info.ceNum)||r.ceNum||'').trim().toUpperCase()===_num)
+      .find(r=>_sameLines(_rk,r));}catch(_){logSwallowed('db:dbLoadCE',_);}
+    /* Only the lines come from this browser. The header reached SharePoint first, so its approval, signatures and details are the current ones;
+       taking them from an old copy made every signature be refused. */
+    if(_loc){_ce={..._ce,mp:_loc.mp||[],tools:_loc.tools||[],mats:_loc.mats||[],ppe:_loc.ppe||[]};const _routed=_ce.info.approval&&_ce.info.approval.state;
+      setTimeout(()=>(window._shicToast||console.warn)(_ce.info.ceNum+': some lines of its last save are not on SharePoint, so they were taken from the copy this browser saved.'+(_routed?' Tell TSG before changing it.':' Save it to upload them.'),true),800);}
+    else{_partial=true;_ce._partial=true;_ce._missingRows=_missing;setTimeout(()=>(window._shicToast||console.warn)(_ce.info.ceNum+': its last save was interrupted — '+_missing+' line(s) never reached SharePoint, so it adds up to less than its saved total. Do not save it from here. The complete copy is in the browser of '+(h.shicSavedBy||'whoever saved it')+': they should open the app and run Push All Local Data (Users tab).',true),800);}
+  }
   }
 if(_extra&&typeof computeCEGrand==='function'){
   _rowDrop=true;const _slim=_assembleCE(h,mR,rR);_rowDrop=false;

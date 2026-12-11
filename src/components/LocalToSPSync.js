@@ -289,7 +289,12 @@ function LocalToSPSync() {
             ...full,
             savedBy: full.savedBy || 'admin',
             savedAt: full.savedAt || new Date().toISOString()
-          });
+          /* Never over a newer save: this pushes every CE the browser remembers, and an old one used to replace a colleague's work. */
+          }, {baseAt: full.savedAt || e.savedAt});
+          if (res && res.conflict) {
+            addLog(`  — ${ceNum}: SharePoint has a newer save by ${res.conflict.by}, left as it is`);
+            continue;
+          }
           /* This is the button that repairs CEs whose rows never reached
              SharePoint, so it above all must not report a browser-only save as
              a sync. dbSaveHistory swallows the SharePoint failure by design and

@@ -17,9 +17,9 @@ const row = { id: 7, info: { ceNum: 'SHIC-CE-2026-1304' } };
   const run = async (full) => {
     const got = { loaded: null, toast: '' };
     const f = new Function('USE_SP', 'getSiteURL', 'dbLoadCE', 'LS', 'logSwallowed', 'showToast', 'handleLoad', 'nextCeNum', 'history', 'ceNums', 'apvStripSigs', 'claimCeNum',
-      'mayChange', 'notYours', 'ceFamily', 'askRevisionReason', '_revReason', src + 'return {handleClone, handleRevise};')(
+      'mayChange', 'notYours', 'ceFamily', 'askRevisionReason', '_revReason', 'dbCeIncomplete', src + 'return {handleClone, handleRevise};')(
       true, () => '', async () => full, { get: () => null }, () => {}, m => { got.toast = m; }, e => { got.loaded = e; }, () => 'SHIC-CE-2026-1400', [], [], () => ({}), () => {},
-      () => true, () => '', n => ({ base: n.replace(/-R\d+$/, ''), key: n.replace(/-R\d+$/, ''), rev: 0 }), async () => 'price change', { current: null });
+      () => true, () => '', n => ({ base: n.replace(/-R\d+$/, ''), key: n.replace(/-R\d+$/, ''), rev: 0 }), async () => 'price change', { current: null }, () => '');
     return { f, got };
   };
   let { f, got } = await run(SAVED);

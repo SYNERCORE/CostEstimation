@@ -2806,6 +2806,7 @@ function App({
     return null;
   };
   const handleSave = guard('save', async () => {
+    if (dbCeIncomplete(info.ceNum)) { showToast(dbCeIncomplete(info.ceNum), true); return; }
     let _overwrote = null; /* set when bulk mode lets a save replace an existing CE */
     /* Whose request it is, is what was saved, not what is on screen: a save
        stamps savedBy with whoever is saving, so asking the open CE would let
@@ -2951,6 +2952,7 @@ function App({
          -- while a question is on screen, or while the lines are written -- dbSaveHistory writes nothing and says so. */
       const _base = (dup && dup.savedAt) || (_loadedAt.current.num === ceNum ? _loadedAt.current.at : '');
       const _res = await spWithRetry(() => dbSaveHistory(_entry, { baseAt: _base, me: currentUser?.username }));
+      if (_res && _res.incomplete) { showToast(_res.reason, true); return; }
       if (_res && _res.conflict) {
         const _w = new Date(_res.conflict.at).toLocaleString('en-PH', {month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'});
         showToast('Not saved — ' + _res.conflict.by + ' saved ' + ceNum + ' at ' + _w + ', while you were saving. Their version is untouched; open it again from History to see it.', true);
@@ -3307,12 +3309,14 @@ function App({
   /* A row of the CE list carries no line items, so handleLoad went and fetched the saved CE itself -- and threw away everything Clone and Revise
      had just changed on the row. What opened was the original: its number, its routing, its signatures. Read the whole CE first, then change it. */
   const wholeCE = async d => {
-    if (d.tools !== undefined) return d;
+    /* A half-arrived CE is not copied either: the copy would be saved as though it were whole. */
+    const half = x => { const why = x && dbCeIncomplete((x.info && x.info.ceNum) || x.ceNum); if (why) showToast(why, true); return why ? null : x; };
+    if (d.tools !== undefined) return half(d);
     let full = null;
     if (typeof d.id === 'number' && (USE_SP || getSiteURL())) { try { full = await dbLoadCE(d.id); } catch (_e) { logSwallowed('App:wholeCE', _e); } }
     if (!full || (full.tools === undefined && !full._archived)) full = LS.get('ce_cache:' + ((d.info && d.info.ceNum) || d.ceNum)) || null;
     if (!full || (full.tools === undefined && !full._archived)) { showToast('Could not read ' + ((d.info && d.info.ceNum) || d.ceNum || 'that CE') + ' — nothing was copied. Check the connection and try again.', true); return null; }
-    return full;
+    return half(full);
   };
   const handleClone = async (e) => {
     const d = await wholeCE(e.data || e);
@@ -3443,6 +3447,8 @@ function App({
      stored, and approvers never saw it. A saved CE is updated directly
      instead, and only while its figures are the ones on screen. */
   const apvPersist = async (apvIn, sigs) => {
+    /* Before anything on screen changes: a half-loaded CE is not withdrawn or submitted. */
+    if (dbCeIncomplete(info.ceNum)) { showToast(dbCeIncomplete(info.ceNum), true); return false; }
     let apv = apvIn;
     const e = mkEntry();
     e.info = {...e.info, approval: apv};
@@ -3478,6 +3484,7 @@ function App({
         e.info = {...e.info, approval: apv};
       }
       const res = await spWithRetry(() => dbSaveHistory(e));
+      if (res && res.incomplete) { showToast(res.reason, true); return false; }
       /* The fingerprint has to describe the CE as it comes BACK, not as it
          went in: a figure that returns from SharePoint even slightly
          differently left every approver refused with "The figures changed
@@ -3523,6 +3530,7 @@ function App({
     return best ? best.num : '';
   };
   const apvSubmit = async () => {
+    if (dbCeIncomplete(info.ceNum)) { showToast(dbCeIncomplete(info.ceNum), true); return; }
     if (!apvRoute(approvers).length) {
       /* Every signatory is on "Sign by hand": nobody is part of the routing, so nobody would be notified and nothing would wait on anyone. */
       uiAlert('Nobody would be notified.\n\nEvery signatory on this CE is set to "Sign by hand", so there is no one to route it to. Approvers are told only when the CE is routed to their account.\n\nOn each signatory card below, pick the person from the dropdown (it starts on "Sign by hand"), then Submit again.');

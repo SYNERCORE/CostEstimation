@@ -62,11 +62,13 @@ ck('only a rounding step is re-stamped', app.includes('const fixed = {...apv, fi
 ck('the viewer reads the CE back and holds Sign when it is stale', app.includes('setViewFig(apvViewFigures(full));') && app.includes('disabled:!!apvBusy||!!(viewFig&&viewFig.stale)') && app.includes('⚠ Do not sign.'));
 
 /* ---- 3. saving one CE at a time, reading it back, sweeping surplus ------------------------------------------------------------------- */
-const wrap = cut(db, 'const _ceSaveChain={};', '/* Delete the surplus lines');
+let wrap = cut(db, 'const _ceSaveChain={};', '/* Delete the surplus lines');
 (async () => {
   await mini;
   let live = 0, peak = 0; const order = [];
   const raw = async (e) => { live++; peak = Math.max(peak, live); order.push('start ' + e.info.ceNum + e.n); await new Promise(r => setTimeout(r, 15)); order.push('end ' + e.info.ceNum + e.n); live--; return { sp: true }; };
+  /* The save first asks whether the CE arrived complete; here it always did. */
+  wrap = 'const LS={get:()=>null,set:()=>{}};' + wrap;
   const save = new Function('_dbSaveHistoryRaw', 'navigator', 'logSwallowed', wrap + ';return dbSaveHistory;')(raw, undefined, () => {});
   await Promise.all([save({ info: { ceNum: 'A' }, n: 1 }), save({ info: { ceNum: 'a' }, n: 2 }), save({ info: { ceNum: 'A ' }, n: 3 })]);
   ck('three overlapping saves of one CE run one after another', peak === 1 && order.join() === 'start A1,end A1,start a2,end a2,start A 3,end A 3');
@@ -82,7 +84,7 @@ const wrap = cut(db, 'const _ceSaveChain={};', '/* Delete the surplus lines');
   ck('across tabs a Web Lock named for the CE holds it', held === 'shic-ce-save:Q-1');
 
   ck('the save is the raw one, wrapped', db.includes('async function _dbSaveHistoryRaw(e,opts){') && db.includes('async function dbSaveHistory(e,opts){'));
-  ck('what the save inserted is remembered and the rows are read back', db.includes('const _newN=[];') && db.includes('const _au=await _ceRowAudit(ceId);') && db.includes('if(_au.orphans.length){const _sw=await dbSweepCERows(ceId);'));
+  ck('what the save inserted is remembered and the rows are read back', db.includes('const _newN=[],_made=[];') && db.includes('const _au=await _ceRowAudit(ceId);') && db.includes('if(_au.orphans.length){const _sw=await dbSweepCERows(ceId);'));
   ck('a line that never arrived is said so', db.includes('line(s) did not reach SharePoint. Save it again before routing or signing it.'));
 
   /* the rule that decides what is surplus */

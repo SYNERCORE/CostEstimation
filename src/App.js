@@ -916,6 +916,10 @@ function App({
   useEffect(() => {
     if (isAdmin && (USE_SP || getSiteURL())) dbWarnSpListSizes().catch(_e => logSwallowed('App:spSizes', _e));
   }, [isAdmin]);
+  /* ...and once a day if the last SharePoint backup is over a week old. */
+  useEffect(() => {
+    if (isAdmin && (USE_SP || getSiteURL())) dbWarnBackupDue().catch(_e => logSwallowed('App:backupDue', _e));
+  }, [isAdmin]);
   /* A requestor raises a request and hands it over. The costing tabs are not
      theirs -- there is nothing on them they are allowed to change -- but a CE
      that comes back is theirs to read in full, which is what View is for. */

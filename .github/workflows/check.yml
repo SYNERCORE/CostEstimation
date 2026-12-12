@@ -619,5 +619,7 @@ jobs:
         run: node tools/test-attachment-name.js
       - name: Backup and restore
         run: node tools/test-backup-restore.js
+      - name: Backup reminder
+        run: node tools/test-backup-reminder.js
       - name: Every workflow step runs here
         run: node tools/check-ci-steps.js

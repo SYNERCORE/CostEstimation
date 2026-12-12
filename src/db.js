@@ -1880,6 +1880,24 @@ async function dbRestoreMissingCEs(b,onStep){
 /* When the last backup was made, shared by every admin. */
 async function dbBackupNoteSave(b,by){return dbSaveCompanyKey('last_backup',{at:b.at,by:by||b.by||'',counts:b.counts,complete:b.complete!==false});}
 async function dbBackupNoteGet(){try{return await dbGetCompanyKey('last_backup');}catch(_e){return null;}}
+/* Whole days since the last backup, from the shared note; null when none was ever made. */
+function backupAgeDays(note,now){
+  const t=note&&note.at?new Date(note.at).getTime():NaN;
+  return isFinite(t)?Math.max(0,Math.floor(((now||Date.now())-t)/864e5)):null;
+}
+/* An admin is reminded once a day, in this browser, when the last backup is over BACKUP_NAG_DAYS old or there never was one. */
+const BACKUP_NAG_DAYS=7;
+async function dbWarnBackupDue(){
+  const today=new Date().toISOString().slice(0,10);
+  if(LS.get('backup_nag_checked')===today)return null;
+  const note=await dbBackupNoteGet(),age=backupAgeDays(note);
+  LS.set('backup_nag_checked',today);
+  if(age!==null&&age<=BACKUP_NAG_DAYS)return null;
+  const msg=age===null?'No backup of SharePoint has been made yet. Users tab, Backup and restore, Download a backup now.'
+    :'The last backup of SharePoint was '+age+' days ago. Users tab, Backup and restore, Download a backup now.';
+  setTimeout(()=>(window._shicToast||console.warn)(msg,true),1500);
+  return msg;
+}
 
 async function dbSaveShiftRates(obj){
   try{localStorage.setItem('shic:shift_rates',JSON.stringify(obj));}catch{}

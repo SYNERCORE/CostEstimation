@@ -91,7 +91,7 @@ function BackupRestore() {
   const add = m => setLog(p => [...p, m]);
   const connected = !!getSiteURL();
   React.useEffect(() => { let on = true; dbBackupNoteGet().then(v => { if (on) setLast(v || null); }); return () => { on = false; }; }, []);
-  const days = last && last.at ? Math.floor((Date.now() - new Date(last.at).getTime()) / 864e5) : null;
+  const days = last ? backupAgeDays(last) : null;
   const backup = async () => {
     setBusy(true); setLog([]); add('Reading SharePoint…');
     try {
@@ -146,8 +146,8 @@ function BackupRestore() {
     React.createElement('div', { style: { fontWeight: 700, fontSize: 13, marginBottom: 4 } }, '💾 Backup and restore'),
     React.createElement('div', { style: { fontSize: 11, color: MT, marginBottom: 6, lineHeight: 1.6 } },
       'Downloads a copy of the CEs, their lines, Monitoring, the Masterlist, scope library, settings, drafts and audit log, read from SharePoint itself. The user accounts are left out because they hold password hashes. Keep the file somewhere that is not this computer. Use Check to see what a file would put back; nothing changes until you press Restore.'),
-    React.createElement('div', { style: { fontSize: 11, marginBottom: 10, color: last === undefined ? MT : (last && days !== null && days <= 7) ? OK : ERR } },
-      last === undefined ? 'Looking up the last backup…' : last ? 'Last backup: ' + String(last.at).slice(0, 10) + (last.by ? ' by ' + last.by : '') + ' (' + days + ' day' + (days === 1 ? '' : 's') + ' ago)' + (days > 7 ? ' — make a new one' : '') : 'No backup has been made yet. Make one now.'),
+    React.createElement('div', { style: { fontSize: 11, marginBottom: 10, color: last === undefined ? MT : (last && days !== null && days <= BACKUP_NAG_DAYS) ? OK : ERR } },
+      last === undefined ? 'Looking up the last backup…' : last ? 'Last backup: ' + String(last.at).slice(0, 10) + (last.by ? ' by ' + last.by : '') + ' (' + days + ' day' + (days === 1 ? '' : 's') + ' ago)' + (days > BACKUP_NAG_DAYS ? ' — make a new one' : '') : 'No backup has been made yet. Make one now.'),
     React.createElement('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap' } },
       React.createElement('button', { style: { ...btn('def'), opacity: connected ? 1 : 0.5 }, disabled: busy || !connected, onClick: backup }, busy ? 'Working…' : '💾 Download a backup now'),
       React.createElement('button', { style: { ...btn('def'), opacity: connected ? 1 : 0.5 }, disabled: busy || !connected, onClick: () => fileRef.current && fileRef.current.click() }, '🔍 Check a backup file'),

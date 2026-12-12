@@ -2,7 +2,7 @@
 
 Run this on the live site after any build that touches saving, loading, approval, sync or CE Monitoring. The automated checks use stand-ins for SharePoint, so only this catches a problem between the app and the real lists. About 25 minutes with two people.
 
-**Use a dummy CE** whose number and job title say TEST (for example `SY3-CE-2026-9001`, "TEST do not use"). Delete it at the end (step 12). Open DevTools (F12), Console, before you start, and note any red errors at each step.
+**Use a dummy CE** whose number and job title say TEST (for example `SY3-CE-2026-9001`, "TEST do not use"). Delete it at the end (step 13). Open DevTools (F12), Console, before you start, and note any red errors at each step.
 
 You need: one estimator (A), a second person or second computer (B) who is a signatory on the CE, and an admin.
 
@@ -21,7 +21,8 @@ You need: one estimator (A), a second person or second computer (B) who is a sig
 | 11 | **Someone else's CE:** as a plain Estimator, open a CE you did not save. Then as a Requestor. | View, Load, print and Clone work. Status, Remarks, Assign, Edit, Review and Revise are refused. A Requestor changes only their own requests. |
 | 11b | **Offline:** switch the computer offline, change and Save. Go back online. | "Saved to THIS BROWSER only". Online again, the pending count clears and the CE reaches SharePoint. |
 | 11c | **Print and export:** on the CE press **Preview**, then **Export CE Template**. | The printed and exported totals equal the CE's total. |
-| 12 | **Admin:** delete the dummy CEs (and their attachments) from CE Monitoring. | They are gone from the list and from SharePoint. |
+| 12 | **Backup drill (admin):** before deleting, Users, **Download a backup now**. Delete the dummy CE. **Check a backup file** with that file. | Check lists the dummy CE as missing and nothing else. **Restore** brings it back with the same total, lines and Monitoring row. See docs/BACKUP-AND-RESTORE.md. |
+| 13 | **Admin:** delete the dummy CEs (and their attachments) from CE Monitoring. | They are gone from the list and from SharePoint. |
 
 ## If a step fails
 

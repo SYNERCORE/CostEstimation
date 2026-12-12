@@ -13,6 +13,8 @@ Users tab, scroll to **💾 Backup and restore**, press **Download a backup now*
 
 **When:** every Friday, and before anything risky (archiving, a big import, a repair, a new build that changes saving). Keep the last four, in a place that is **not** this computer or this SharePoint site (another drive, or a different cloud folder). Name the file with the date; do not rename the inside.
 
+**Automatic:** a weekly Power Automate flow can write this file to a SharePoint library for you; see AUTOMATIC-BACKUP-FLOW.md. The app checks and restores those files the same way. Keep a manual copy elsewhere as well.
+
 ## Check a backup file (safe)
 
 Press **Check a backup file** and pick the file. It proves the file is whole (counts and a fingerprint of each list) and compares it with SharePoint now. It changes nothing. It reports:

@@ -12,6 +12,7 @@ function makeImportShicCeFiles(getCtx) {
       loadHist,
       setCeImportProgress,
       showToast,
+      mayChange,
       readMs = 60000,     /* opening the file */
       saveMs = 240000     /* writing it to SharePoint: header, then every line item */
     } = getCtx();
@@ -281,6 +282,9 @@ function makeImportShicCeFiles(getCtx) {
         console.log('[CE Import] Parsed:', {ceNum, description, client, ceType:importedCeType, mp:mpRows.length, tools:tools.length, mats:mats.length, ppe:ppe.length, grand:entry.grand});
         const effCeNum = ceNum || fallbackCeNum;
         const dupIdx = history.findIndex(h => (h.info?.ceNum || h.ceNum) === effCeNum);
+        if (dupIdx >= 0 && typeof mayChange === 'function' && !mayChange(history[dupIdx].id, null, history[dupIdx])) {
+          errors.push(effCeNum + ': skipped (it belongs to someone else, so a file cannot replace it)'); setCeImportProgress({done, total:list.length, errors}); continue;
+        }
         if (dupIdx >= 0) {
           step('Waiting for your answer');
           const confirmed = await uiConfirm(`CE ${effCeNum} already exists in history. Overwrite it?`);
@@ -320,7 +324,8 @@ function makeImportMonitoringXLSX(getCtx) {
       setHistory,
       setImportProgress,
       setMonData,
-      showToast
+      showToast,
+      mayChange
     } = getCtx();
     try {
       const ab = await file.arrayBuffer();
@@ -407,6 +412,8 @@ function makeImportMonitoringXLSX(getCtx) {
       };
 
       const toInsert = [];   // new CEs to create
+      /* A CE this account may not change is left alone, as it is everywhere else: the import used to rewrite the status, remarks and estimator of any CE named in the file. */
+      const notMine = [];
       const monByCeNum = {}; // monitoring data keyed by ceNum (both new + existing)
       const monPatch = {};   // existing CEs: just the values the file carries
       let updated = 0;
@@ -414,6 +421,7 @@ function makeImportMonitoringXLSX(getCtx) {
       for (const r of dataRows) {
         const ceNum = String(r[iCeNum]||'').trim().toUpperCase();
         if (!ceNum) continue;
+        if (existingMap[ceNum] && typeof mayChange === 'function' && !mayChange(existingMap[ceNum].id, null, existingMap[ceNum])) { notMine.push(ceNum); continue; }
 
         const rawStatus = String(r[iStatus]||'').trim();
         const rawLower = rawStatus.toLowerCase();
@@ -476,13 +484,14 @@ function makeImportMonitoringXLSX(getCtx) {
       }
 
       const total0 = toInsert.length + updated;
-      if (!total0) { showToast('No valid CE rows found in the file.', true); return; }
+      if (!total0) { showToast(notMine.length ? 'Nothing was imported: the ' + notMine.length + ' existing CE(s) in the file are not yours to change.' : 'No valid CE rows found in the file.', true); return; }
 
       // Preview confirmation before applying
       const preview = [
         `Found ${total0} CE row(s) in the file:`,
         `  • ${toInsert.length} new CE(s) to create`,
         `  • ${updated} existing CE(s) to update (only the columns in the file are changed; blank cells leave the value as it is)`,
+        notMine.length ? `  • ${notMine.length} CE(s) left alone because they are not yours to change: ${notMine.slice(0, 5).join(', ')}${notMine.length > 5 ? ` +${notMine.length - 5} more` : ''}` : '',
         iRecvDate >= 0
           ? `  • Date Received set from the file for ${Object.keys(monByCeNum).filter(k => monByCeNum[k].dateRecv).length} CE(s)`
           : '  • No "Date Received" column was found in the file, so no received dates will change',

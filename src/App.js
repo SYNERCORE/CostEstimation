@@ -5335,11 +5335,11 @@ function App({
   }, monSortCol === col ? monSortDir === 'asc' ? '\u25b2' : '\u25bc' : '\u21c5');
   /* ── Import full SHIC CE Excel files (BOTE/BOCM/PPE/MISC sheets) ── */
   const [ceImportProgress, setCeImportProgress] = React.useState(null);
-  const importShicCeFiles = makeImportShicCeFiles(() => ({ currentUser, history, loadHist, setCeImportProgress, showToast }));
+  const importShicCeFiles = makeImportShicCeFiles(() => ({ currentUser, history, loadHist, setCeImportProgress, showToast, mayChange }));
 
   /* ── Import monitoring from Excel (CE Tracking spreadsheet) ── */
   const [importProgress, setImportProgress] = React.useState(null); // null | {done,total}
-  const importMonitoringXLSX = makeImportMonitoringXLSX(() => ({ MON_KEY, currentUser, monData, setHistory, setImportProgress, setMonData, showToast }));
+  const importMonitoringXLSX = makeImportMonitoringXLSX(() => ({ MON_KEY, currentUser, monData, setHistory, setImportProgress, setMonData, showToast, mayChange }));
 
   /* View on a request nobody has accepted: it has no costing yet, so the read-only CE viewer would draw an empty app. Show the request
      as Sales logged it (the checklist card) instead; a real CE opens the viewer as before. */

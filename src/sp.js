@@ -460,11 +460,13 @@ async function spGetAttachments(listName, itemId){
   const json=await r.json();
   return json.value||[];
 }
+/* A file name goes inside an OData string, where a single quote ends it: "Client's TOR.pdf" made both the upload and the delete fail. A quote is doubled, then the name is URL-encoded. */
+const _attName=n=>encodeURIComponent(String(n).replace(/'/g,"''"));
 async function spAddAttachment(listName, itemId, fileName, fileBuffer){
   const su=getSiteURL(); if(!su) throw new Error('No SP site');
   const {digest,token}=await spDigest();
   const h={'Accept':'application/json;odata=nometadata','Content-Type':'application/octet-stream','X-RequestDigest':digest,...(token?{'Authorization':'Bearer '+token}:{})};
-  const r=await spFetch(`${su}/_api/web/lists/getbytitle('${listName}')/items(${itemId})/AttachmentFiles/add(FileName='${encodeURIComponent(fileName)}')`,{method:'POST',credentials:'omit',headers:h,body:fileBuffer},'post',listName);
+  const r=await spFetch(`${su}/_api/web/lists/getbytitle('${listName}')/items(${itemId})/AttachmentFiles/add(FileName='${_attName(fileName)}')`,{method:'POST',credentials:'omit',headers:h,body:fileBuffer},'post',listName);
   if(!r.ok) throw new Error('SP attach '+r.status);
   return await r.json();
 }
@@ -472,7 +474,7 @@ async function spDeleteAttachment(listName, itemId, fileName){
   const su=getSiteURL(); if(!su) throw new Error('No SP site');
   const {digest,token}=await spDigest();
   const h={'Accept':'application/json;odata=nometadata','X-RequestDigest':digest,'X-HTTP-Method':'DELETE','IF-MATCH':'*',...(token?{'Authorization':'Bearer '+token}:{})};
-  const r=await spFetch(`${su}/_api/web/lists/getbytitle('${listName}')/items(${itemId})/AttachmentFiles/getByFileName('${encodeURIComponent(fileName)}')`,{method:'POST',credentials:'omit',headers:h},'post',listName);
+  const r=await spFetch(`${su}/_api/web/lists/getbytitle('${listName}')/items(${itemId})/AttachmentFiles/getByFileName('${_attName(fileName)}')`,{method:'POST',credentials:'omit',headers:h},'post',listName);
   if(!r.ok) throw new Error('SP del attach '+r.status);
 }
 /* Upload a client document and return its server-relative URL, or null.

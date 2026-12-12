@@ -620,7 +620,7 @@ const LS = {
                 LS.kb(u.total - after.total) + ' freed). They are fetched from SharePoint again when opened.'), 500);
             } else {
               window._lsWarnShown = true;
-              setTimeout(() => (window._shicToast||console.warn)('Storage almost full (' + LS.kb(after.total) + ' of about 5,000 KB). ' +
+              setTimeout(() => (window._shicToast||console.warn)('Storage almost full (' + LS.kb(after.total) + ' of about ' + LS.kb(LS.LIMIT) + ', ' + Math.round(after.total / LS.LIMIT * 100) + '%). ' +
                 (freed ? freed + ' cached CE(s) cleared and it is still full. ' : '') +
                 'Most of it is ' + after.top.name + ' (' + LS.kb(after.top.bytes) + (after.top.note ? ': ' + after.top.note : '') + '). Sync to SharePoint or export a backup.', true), 500);
             }
@@ -642,7 +642,11 @@ const LS = {
       }
     }
   },
-  WARN_AT: 4 * 1024 * 1024,
+  /* usage() counts two bytes a character, the way the browser does, but a browser's limit is about five million CHARACTERS: ten million of
+     these units. Warning at four million said "full" at a fifth of the way there, on a browser that was working normally. It now speaks at
+     80% of the real limit. */
+  LIMIT: 10 * 1024 * 1024,
+  WARN_AT: 8 * 1024 * 1024,
   kb: n => Math.round(n / 1024).toLocaleString('en-US') + ' KB',
   /* What is being held, and by what. A number on its own -- "4102 KB" -- tells
      nobody which of the things the app keeps is the one filling the browser. */

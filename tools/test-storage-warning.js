@@ -30,7 +30,7 @@ const big = (n) => 'x'.repeat(n);
 const seed = {};
 /* 300 cached CEs at ~10 KB each, a CE list, and a signature */
 for (let i = 1; i <= 300; i++) seed['shic:ce_cache:' + i] = JSON.stringify({ savedAt: new Date(2026, 0, i).toISOString(), pad: big(8000) });
-seed['shic:history'] = JSON.stringify({ pad: big(20000) });
+seed['shic:history'] = JSON.stringify({ pad: big(2000000) });
 seed['shic:my_sig:aljon'] = JSON.stringify({ pad: big(2000) });
 
 function load(store) {
@@ -53,7 +53,7 @@ function load(store) {
 /* ---- it says what is holding the space ---- */
 let { LS } = load(makeLS(seed));
 let u = LS.usage();
-ck('the total is measured', u.total > 3 * 1024 * 1024);
+ck('the total is measured', u.total > 8 * 1024 * 1024);
 ck('and broken down by what is holding it', !!u.groups['cached CEs'] && !!u.groups['the CE list']);
 ck('the biggest holder is named', u.top.name === 'cached CEs' && u.top.bytes > 0);
 ck('a signature is never counted as a cache', u.groups['signatures'] > 0);
@@ -103,13 +103,18 @@ ck('which is news, not an error', !app.toasts[0].isErr);
 ck('it is not a warning that comes back next time', app.LS.usage().total < app.LS.WARN_AT);
 
 /* ---- when clearing cannot help, it says what is actually holding it ---- */
-const heavy = { 'shic:history': JSON.stringify({ pad: big(2200000) }), 'shic:masterlist': JSON.stringify({ pad: big(200000) }) };
+const heavy = { 'shic:history': JSON.stringify({ pad: big(4300000) }), 'shic:masterlist': JSON.stringify({ pad: big(200000) }) };
 store = makeLS(heavy); app = load(store); app.win._lsLastScan = 0;
 app.LS.set('features', { a: 1 });
 ck('a full browser with nothing to clear still warns', app.toasts.length === 1 && app.toasts[0].isErr === true);
 ck('and names what is holding it instead of asking for a guess', /Most of it is the CE list/.test(app.toasts[0].msg));
-ck('it says what full means', /of about 5,000 KB/.test(app.toasts[0].msg));
+ck('it says what full means', /of about 10,240 KB, \d+%/.test(app.toasts[0].msg));
 ck('and it is said once, not on every write', (app.LS.set('features', { b: 2 }), app.toasts.length === 1));
+
+/* ---- the browser in the report: 6,700 KB as the app counts it, about two thirds of the real limit ---- */
+store = makeLS({ 'shic:history': JSON.stringify({ pad: big(3300000) }) }); app = load(store); app.win._lsLastScan = 0;
+app.LS.set('features', { a: 1 });
+ck('two thirds of the real limit is not called almost full', app.toasts.length === 0);
 
 /* ---- an ordinary browser is left alone ---- */
 store = makeLS({ 'shic:history': JSON.stringify({ pad: big(1000) }), 'shic:ce_cache:1': JSON.stringify({ savedAt: '2026-01-01', pad: big(100) }) });

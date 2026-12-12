@@ -1782,6 +1782,105 @@ async function dbRestoreArchive(bundle,onStep){
   _spInvalidateBigList();
   return {restored,skipped,rows};
 }
+/* BACKUP AND RESTORE of what SharePoint holds.
+   dbBackupSharePoint reads the lists straight from the site (not this browser's copy) into one file; dbBackupCheck proves the file is whole;
+   dbBackupCompare says, read-only, what the site no longer has or holds differently; dbRestoreMissingCEs puts back ONLY the CEs the site no
+   longer has, through the ordinary save, so the line order, totals and approvals come back as saved. It never overwrites a CE that exists.
+   The Users list is left out on purpose: it holds password hashes, and an unprotected file must not. */
+const BACKUP_LISTS=['CEs','CE_MP','CE_Resources','Monitoring','CE_Documents','Masterlist','SowLib','Companies','Drafts','AuditLog'];
+const BACKUP_MUST=['CEs','CE_MP','CE_Resources','Monitoring'];
+function _bkHash(s){let h=2166136261;for(let i=0;i<s.length;i++){h^=s.charCodeAt(i);h=Math.imul(h,16777619)>>>0;}return h.toString(16);}
+function _bkSlim(r){const o={};Object.keys(r||{}).forEach(k=>{if(k==='Id'||k==='Title'||/^shic/.test(k))o[k]=r[k];});return o;}
+async function dbBackupSharePoint(onStep,by){
+  const say=m=>{try{onStep&&onStep(m);}catch(_e){logSwallowed('db:backup.progress',_e);}};
+  if(!(USE_SP||getSiteURL()))throw new Error('SharePoint is not connected, so there is nothing to back up.');
+  const b={format:'shic-backup',v:1,at:new Date().toISOString(),by:by||'',build:(typeof APP_BUILD==='undefined'?'':String(APP_BUILD)),lists:{},counts:{},hashes:{},failed:[]};
+  for(const name of BACKUP_LISTS){
+    try{
+      const rows=(await spGet(spList(name))).map(_bkSlim);
+      b.lists[name]=rows;b.counts[name]=rows.length;b.hashes[name]=_bkHash(JSON.stringify(rows));
+      say('  read '+name+': '+rows.length+' row(s)');
+    }catch(e){
+      b.failed.push({list:name,reason:String((e&&e.message)||e).slice(0,160)});
+      say('  ✗ '+name+': '+((e&&e.message)||e));
+    }
+  }
+  b.complete=!b.failed.some(f=>BACKUP_MUST.includes(f.list));
+  return b;
+}
+/* Pure: is this file whole and unaltered? Returns {ok,problems,counts}. */
+function dbBackupCheck(b){
+  const problems=[];
+  if(!b||b.format!=='shic-backup'||!b.lists)return{ok:false,problems:['This is not a SHIC backup file.'],counts:{}};
+  const counts={};
+  BACKUP_LISTS.forEach(n=>{
+    const rows=b.lists[n];
+    if(!Array.isArray(rows)){if(BACKUP_MUST.includes(n))problems.push(n+' is missing from the file.');return;}
+    counts[n]=rows.length;
+    if(b.counts&&b.counts[n]!==rows.length)problems.push(n+' holds '+rows.length+' row(s) but the file says '+b.counts[n]+'.');
+    if(b.hashes&&b.hashes[n]&&b.hashes[n]!==_bkHash(JSON.stringify(rows)))problems.push(n+' was changed after the backup was made.');
+  });
+  if(b.complete===false)problems.push('The backup was made with '+((b.failed||[]).map(f=>f.list).join(', '))+' unreadable, so it is incomplete.');
+  const heads=b.lists.CEs||[],ids=new Set(heads.map(h=>h.Id));
+  const orphan=(b.lists.CE_MP||[]).concat(b.lists.CE_Resources||[]).filter(r=>!ids.has(r.shicCEId)).length;
+  if(orphan)problems.push(orphan+' line(s) belong to a CE that is not in the file.');
+  return{ok:!problems.length,problems,counts};
+}
+/* Read-only. missing: in the file, not on the site (by CE number). differs: on both, with another total or saved date. noLines: on the site with no lines where the file has some. */
+async function dbBackupCompare(b,onStep){
+  const say=m=>{try{onStep&&onStep(m);}catch(_e){logSwallowed('db:backup.progress',_e);}};
+  const chk=dbBackupCheck(b);
+  if(!chk.ok)throw new Error(chk.problems[0]);
+  say('Reading what the site holds now...');
+  const live=await spGet(spList('CEs'),'','Id,Title,shicTotal,shicSavedAt');
+  const have={};live.forEach(h=>{have[String(h.Title||'').toUpperCase()]=h;});
+  const lineCt={};
+  for(const l of ['CE_MP','CE_Resources']){(await spGet(spList(l),'','Id,shicCEId')).forEach(r=>{const k=String(r.shicCEId);lineCt[k]=(lineCt[k]||0)+1;});}
+  const inFile={};(b.lists.CE_MP||[]).concat(b.lists.CE_Resources||[]).forEach(r=>{const k=String(r.shicCEId);inFile[k]=(inFile[k]||0)+1;});
+  const out={missing:[],differs:[],noLines:[],same:0,onlyOnSite:0};
+  const seen=new Set();
+  for(const h of b.lists.CEs){
+    const k=String(h.Title||'').toUpperCase();seen.add(k);
+    const cur=have[k];
+    if(!cur){out.missing.push({ceNum:h.Title,total:Number(h.shicTotal||0),lines:inFile[String(h.Id)]||0});continue;}
+    const n=inFile[String(h.Id)]||0,now=lineCt[String(cur.Id)]||0;
+    if(n&&!now){out.noLines.push({ceNum:h.Title,lines:n});continue;}
+    if(Math.abs(Number(cur.shicTotal||0)-Number(h.shicTotal||0))>0.005||n!==now)out.differs.push({ceNum:h.Title,fileTotal:Number(h.shicTotal||0),siteTotal:Number(cur.shicTotal||0),fileLines:n,siteLines:now,newer:String(cur.shicSavedAt||'')>String(h.shicSavedAt||'')});
+    else out.same++;
+  }
+  out.onlyOnSite=live.filter(h=>!seen.has(String(h.Title||'').toUpperCase())).length;
+  return out;
+}
+/* Puts back the CEs the site does not have. Nothing that exists is changed. */
+async function dbRestoreMissingCEs(b,onStep){
+  const say=m=>{try{onStep&&onStep(m);}catch(_e){logSwallowed('db:backup.progress',_e);}};
+  const cmp=await dbBackupCompare(b,onStep);
+  const want=new Set(cmp.missing.map(x=>String(x.ceNum).toUpperCase()));
+  let restored=0,failed=0;
+  for(const h of b.lists.CEs){
+    if(!want.has(String(h.Title||'').toUpperCase()))continue;
+    try{
+      const mp=(b.lists.CE_MP||[]).filter(r=>r.shicCEId===h.Id),rr=(b.lists.CE_Resources||[]).filter(r=>r.shicCEId===h.Id);
+      const ce=_assembleCE(h,mp.map(r=>({...r})),rr.map(r=>({...r})));
+      const res=await dbSaveHistory(ce,{});
+      if(!res||!res.sp)throw new Error((res&&res.reason)||'the site did not accept the save');
+      const back=await spGet(spList('CEs'),`Title eq '${String(h.Title).replace(/'/g,"''")}'`,'Id');
+      const newId=back[0]&&back[0].Id;
+      if(!newId)throw new Error('the restored CE could not be found afterwards');
+      for(const m of (b.lists.Monitoring||[]).filter(x=>x.shicCEId===h.Id)){
+        const {Id,shicCEId,...rest}=m;
+        await _monWrite(p=>spWithRetry(()=>spPost(spList('Monitoring'),p)),{...rest,shicCEId:newId});
+      }
+      restored++;say('  ✓ '+h.Title+' restored ('+(mp.length+rr.length)+' line(s))');
+    }catch(e){failed++;say('  ✗ '+h.Title+': '+((e&&e.message)||e));}
+  }
+  _spInvalidateBigList();
+  return{restored,failed};
+}
+/* When the last backup was made, shared by every admin. */
+async function dbBackupNoteSave(b,by){return dbSaveCompanyKey('last_backup',{at:b.at,by:by||b.by||'',counts:b.counts,complete:b.complete!==false});}
+async function dbBackupNoteGet(){try{return await dbGetCompanyKey('last_backup');}catch(_e){return null;}}
+
 async function dbSaveShiftRates(obj){
   try{localStorage.setItem('shic:shift_rates',JSON.stringify(obj));}catch{}
   if(USE_SP||getSiteURL()){

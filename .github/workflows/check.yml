@@ -617,5 +617,7 @@ jobs:
         run: node tools/test-archive-recheck.js
       - name: Attachment names with a quote
         run: node tools/test-attachment-name.js
+      - name: Backup and restore
+        run: node tools/test-backup-restore.js
       - name: Every workflow step runs here
         run: node tools/check-ci-steps.js

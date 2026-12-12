@@ -115,8 +115,8 @@ ck('after one rejection it stops trying, rather than failing every write twice',
   /if\(_apvColsMissing\)return await send\(_stripApvCols\(payload\)\)/.test(db));
 ck('and it says which button fixes it',
   db.slice(db.indexOf('async function _monWrite'), db.indexOf('function _stripApvCols')).indexOf('Repair lists & columns') > 0);
-ck('every path that writes a Monitoring row goes through it (patch, duplicates, both creates)',
-  (db.match(/_monWrite\(/g) || []).length === 5, (db.match(/_monWrite\(/g) || []).length);
+ck('every path that writes a Monitoring row goes through it (patch, duplicates, both creates, backup restore)',
+  (db.match(/_monWrite\(/g) || []).length === 6, (db.match(/_monWrite\(/g) || []).length);
 
 /* ---- provisioning ---- */
 ['shicApvState', 'shicApvWaiting', 'shicApvKey', 'shicCENum'].forEach(c =>

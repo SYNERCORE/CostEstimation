@@ -80,6 +80,82 @@ function CeNumberClaims() {
       res && res.stray.length > 0 && !res.saved && React.createElement('button', {style:btn('danger'), disabled: busy, onClick: () => run(true)}, 'Release ' + res.stray.length + ' stray number(s)')),
     msg && React.createElement('div', {style:{marginTop:10,fontSize:11,fontFamily:"'JetBrains Mono',monospace",color: msg.startsWith('❌') ? ERR : msg.startsWith('✅') ? OK : MT}}, msg));
 }
+/* A copy of what SharePoint holds, kept outside SharePoint. Back up before anything risky and on a schedule; practise the restore on a test CE. */
+function BackupRestore() {
+  const [busy, setBusy] = React.useState(false);
+  const [log, setLog] = React.useState([]);
+  const [last, setLast] = React.useState(undefined);
+  const [file, setFile] = React.useState(null);
+  const [cmp, setCmp] = React.useState(null);
+  const fileRef = React.useRef(null);
+  const add = m => setLog(p => [...p, m]);
+  const connected = !!getSiteURL();
+  React.useEffect(() => { let on = true; dbBackupNoteGet().then(v => { if (on) setLast(v || null); }); return () => { on = false; }; }, []);
+  const days = last && last.at ? Math.floor((Date.now() - new Date(last.at).getTime()) / 864e5) : null;
+  const backup = async () => {
+    setBusy(true); setLog([]); add('Reading SharePoint…');
+    try {
+      const b = await dbBackupSharePoint(add, (typeof currentUser !== 'undefined' && currentUser && currentUser.username) || '');
+      const text = JSON.stringify(b);
+      const blob = new Blob([text], { type: 'application/json' });
+      const url = URL.createObjectURL(blob), a = document.createElement('a');
+      a.href = url; a.download = 'shic-backup-' + b.at.slice(0, 10) + '-' + (b.counts.CEs || 0) + 'CEs.json';
+      document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      const chk = dbBackupCheck(JSON.parse(text));
+      if (!b.complete || !chk.ok) add('⚠ The file was downloaded but is NOT a good backup: ' + chk.problems.join(' '));
+      else {
+        add('🎉 Backup saved as ' + a.download + ' (' + Math.round(text.length / 1024).toLocaleString() + ' KB, ' + (b.counts.CEs || 0) + ' CEs, ' + ((b.counts.CE_MP || 0) + (b.counts.CE_Resources || 0)).toLocaleString() + ' lines). Move it somewhere that is not this computer.');
+        await dbBackupNoteSave(b, b.by); setLast({ at: b.at, by: b.by });
+        try { auditLog('backup_made', (b.counts.CEs || 0) + ' CEs', ''); } catch (_e) { logSwallowed('backup:audit', _e); }
+      }
+    } catch (e) { add('❌ ' + e.message); }
+    setBusy(false);
+  };
+  const look = async f => {
+    setBusy(true); setLog([]); setCmp(null); setFile(null);
+    try {
+      const b = JSON.parse(await f.text());
+      const chk = dbBackupCheck(b);
+      add(chk.ok ? '✅ The file is whole: ' + Object.keys(chk.counts).map(k => k + ' ' + chk.counts[k]).join(', ') + '.' : '❌ ' + chk.problems.join(' '));
+      if (!chk.ok) { setBusy(false); return; }
+      add('Made ' + String(b.at).slice(0, 16).replace('T', ' ') + (b.by ? ' by ' + b.by : '') + (b.build ? ' on build ' + b.build : '') + '.');
+      const c = await dbBackupCompare(b, add);
+      setFile(b); setCmp(c);
+      add(c.missing.length ? '⚠ ' + c.missing.length + ' CE(s) in the file are gone from SharePoint: ' + c.missing.slice(0, 12).map(x => x.ceNum).join(', ') + (c.missing.length > 12 ? ' …' : '') : '✅ Every CE in the file is still on SharePoint.');
+      if (c.noLines.length) add('⚠ ' + c.noLines.length + ' CE(s) have lost all their lines: ' + c.noLines.slice(0, 12).map(x => x.ceNum).join(', ') + '. Restore the lines from the file by hand or ask TSG.');
+      c.differs.slice(0, 15).forEach(x => add('  • ' + x.ceNum + ': file ₱' + x.fileTotal.toLocaleString() + ' / ' + x.fileLines + ' lines, SharePoint ₱' + x.siteTotal.toLocaleString() + ' / ' + x.siteLines + ' lines' + (x.newer ? ' (saved since the backup)' : '')));
+      if (c.differs.length > 15) add('  … and ' + (c.differs.length - 15) + ' more that differ.');
+      add(c.same + ' CE(s) match; ' + c.onlyOnSite + ' are newer than the file. Nothing was changed.');
+    } catch (e) { add('❌ ' + e.message); }
+    setBusy(false);
+  };
+  const restore = async () => {
+    if (!file || !cmp || !cmp.missing.length) return;
+    const NL = String.fromCharCode(10);
+    if (!await uiConfirm('Put back ' + cmp.missing.length + ' CE(s) that SharePoint no longer has?' + NL + NL + 'Only missing CEs are added. No CE that exists is changed. Each one is saved again, so its Saved date becomes now.')) return;
+    setBusy(true); add('Restoring…');
+    try {
+      const r = await dbRestoreMissingCEs(file, add);
+      add(r.failed ? '⚠ ' + r.restored + ' restored, ' + r.failed + ' failed (above).' : '🎉 ' + r.restored + ' CE(s) restored. Press ↻ Refresh in CE Monitoring.');
+      if (r.restored) { try { auditLog('restore_backup', r.restored + ' CE(s)', ''); } catch (_e) { logSwallowed('backup:audit', _e); } setCmp(null); setFile(null); }
+    } catch (e) { add('❌ ' + e.message); }
+    setBusy(false);
+  };
+  return React.createElement('div', { style: { marginTop: 18, paddingTop: 14, borderTop: '1px solid ' + BDR } },
+    React.createElement('div', { style: { fontWeight: 700, fontSize: 13, marginBottom: 4 } }, '💾 Backup and restore'),
+    React.createElement('div', { style: { fontSize: 11, color: MT, marginBottom: 6, lineHeight: 1.6 } },
+      'Downloads a copy of the CEs, their lines, Monitoring, the Masterlist, scope library, settings, drafts and audit log, read from SharePoint itself. The user accounts are left out because they hold password hashes. Keep the file somewhere that is not this computer. Use Check to see what a file would put back; nothing changes until you press Restore.'),
+    React.createElement('div', { style: { fontSize: 11, marginBottom: 10, color: last === undefined ? MT : (last && days !== null && days <= 7) ? OK : ERR } },
+      last === undefined ? 'Looking up the last backup…' : last ? 'Last backup: ' + String(last.at).slice(0, 10) + (last.by ? ' by ' + last.by : '') + ' (' + days + ' day' + (days === 1 ? '' : 's') + ' ago)' + (days > 7 ? ' — make a new one' : '') : 'No backup has been made yet. Make one now.'),
+    React.createElement('div', { style: { display: 'flex', gap: 8, flexWrap: 'wrap' } },
+      React.createElement('button', { style: { ...btn('def'), opacity: connected ? 1 : 0.5 }, disabled: busy || !connected, onClick: backup }, busy ? 'Working…' : '💾 Download a backup now'),
+      React.createElement('button', { style: { ...btn('def'), opacity: connected ? 1 : 0.5 }, disabled: busy || !connected, onClick: () => fileRef.current && fileRef.current.click() }, '🔍 Check a backup file'),
+      React.createElement('input', { type: 'file', accept: '.json', style: { display: 'none' }, ref: fileRef, onChange: e => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) look(f); } }),
+      cmp && cmp.missing.length > 0 && React.createElement('button', { style: btn('danger'), disabled: busy, onClick: restore }, 'Restore ' + cmp.missing.length + ' missing CE(s)')),
+    log.length > 0 && React.createElement('div', { style: { marginTop: 10, maxHeight: 240, overflowY: 'auto', background: SURF, border: '1px solid ' + BDR, borderRadius: 6, padding: '8px 10px' } },
+      log.map((l, i) => React.createElement('div', { key: i, style: { fontSize: 11, fontFamily: "'JetBrains Mono',monospace", marginBottom: 2, color: (l.startsWith('❌') || l.startsWith('  ✗')) ? ERR : l.startsWith('⚠') ? 'var(--status-warning)' : (l.startsWith('✅') || l.startsWith('  ✓') || l.startsWith('🎉')) ? OK : MT } }, l))));
+}
 /* CE_MP and CE_Resources only grow. Old, closed CEs can have their line items moved into a file the admin keeps; the CE stays in
    Monitoring and the Dashboard with its total, and comes back by restoring the file. */
 function ArchiveOldCEs() {
@@ -384,6 +460,7 @@ function LocalToSPSync() {
     ),
     React.createElement(MonDupTidy, null),
     React.createElement(CeNumberClaims, null),
+    React.createElement(BackupRestore, null),
     React.createElement(ArchiveOldCEs, null),
     React.createElement(SpListSizes, null)
   );

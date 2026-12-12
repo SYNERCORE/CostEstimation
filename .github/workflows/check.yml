@@ -607,5 +607,7 @@ jobs:
         run: node tools/test-incomplete-save.js
       - name: Save order and safe sync
         run: node tools/test-save-order.js
+      - name: Edits kept before save starts
+        run: node tools/test-presave-local.js
       - name: Every workflow step runs here
         run: node tools/check-ci-steps.js

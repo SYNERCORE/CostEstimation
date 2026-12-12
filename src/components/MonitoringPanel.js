@@ -1003,9 +1003,15 @@ function MonitoringPanel(ctx) {
         let undone = false;
         const tid = setTimeout(async () => {
           if (!undone) {
-            await dbDeleteHistory(e.id, currentUser.role);
-            auditLog('delete_ce', ceNum, currentUser?.username);
-            _checkAutoBackup();
+            try {
+              await dbDeleteHistory(e.id, currentUser.role);
+              auditLog('delete_ce', ceNum, currentUser?.username);
+              _checkAutoBackup();
+            } catch (ex) {
+              /* Not deleted: the row comes back, and the person is told, instead of a CE that seemed to go and returns on the next refresh. */
+              setHistory(snapshot);
+              showToast('CE ' + ceNum + ' was NOT deleted: ' + String(ex.message || ex).slice(0, 100), true);
+            }
           }
           setUndoToast(null);
         }, 10000);

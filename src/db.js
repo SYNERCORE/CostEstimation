@@ -343,6 +343,9 @@ async function dbRenameCE(ceId,oldNum,newNum,by){
     const r=await spGet(spList('CEs'),`Id eq ${numId}`,'Id,Title,shicInfo');
     if(!r.length)return{ok:false,reason:'the CE is not on the site'};
     if(String(r[0].Title||'').trim().toUpperCase()!==String(oldNum||'').trim().toUpperCase())return{ok:false,reason:'it is now '+r[0].Title+', not '+oldNum+' - reload the list'};
+    /* Checked again here, at the site: the screen's own check can be a minute old, and two CEs under one number cannot be told apart. */
+    const _clash=await spGet(spList('CEs'),`Title eq '${String(newNum).replace(/'/g,"''")}'`,'Id');
+    if(_clash.some(x=>Number(x.Id)!==numId))return{ok:false,reason:String(newNum)+' is already used by another CE'};
     let info={};try{info=r[0].shicInfo?JSON.parse(r[0].shicInfo)||{}:{};}catch(_e){info={};}
     const was=Array.isArray(info.previousCeNums)?info.previousCeNums:[];
     info={...info,ceNum:newNum,previousCeNums:[...was,{num:String(oldNum),by:by||'',at:new Date().toISOString()}]};
@@ -1431,7 +1434,8 @@ async function dbDeleteHistory(id,actorRole){
      everyone else, but the check belongs here too -- the UI is not a
      permission boundary, and this call reaches SharePoint. */
   if(!hasAdminPowers(actorRole)) throw new Error('Only an admin or the owner can delete a CE.');
-  if(USE_SP||getSiteURL()){try{const[m,r]=await Promise.all([_spGetByCE(spList('CE_MP'),id,'Id'),_spGetByCE(spList('CE_Resources'),id,'Id')]);const d=[...m.map(x=>spDelete(spList('CE_MP'),x.Id)),...r.map(x=>spDelete(spList('CE_Resources'),x.Id))];for(let i=0;i<d.length;i+=5)await Promise.all(d.slice(i,i+5));await spDelete(spList('CEs'),id);_spInvalidateBigList();return;}catch(e){console.warn('dbDeleteHistory:',e.message);}}LS.set('history',(LS.get('history')||[]).filter(h=>h.id!==id));await _ceDeleteById(id);}
+  /* The header goes FIRST, and a failure stops here. Lines first left a CE with its total and nothing under it when the header would not go, and then fell through to delete this browser's copy as well: the CE vanished from the screen, stayed on the site without its lines, and the only complete copy was gone. Lines left behind after the header is gone belong to no CE and are harmless. */
+  if(USE_SP||getSiteURL()){await spWithRetry(()=>spDelete(spList('CEs'),id));try{const[m,r]=await Promise.all([_spGetByCE(spList('CE_MP'),id,'Id'),_spGetByCE(spList('CE_Resources'),id,'Id')]);const d=[...m.map(x=>()=>spDelete(spList('CE_MP'),x.Id)),...r.map(x=>()=>spDelete(spList('CE_Resources'),x.Id))];for(let i=0;i<d.length;i+=5)await Promise.all(d.slice(i,i+5).map(fn=>fn().catch(_e=>logSwallowed('db:dbDeleteHistory',_e))));}catch(e){console.warn('dbDeleteHistory: its lines were left behind:',e.message);}_spInvalidateBigList();}LS.set('history',(LS.get('history')||[]).filter(h=>h.id!==id));await _ceDeleteById(id);}
 /* Delete by SharePoint item Id. The archive is keyed by CE number, so find the
    record through the by_id index first; falling back to a scan keeps a record
    that predates the index from being orphaned. */

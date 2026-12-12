@@ -1741,8 +1741,11 @@ async function dbArchiveCEs(items,deliver,onStep){
   let archived=0,rows=0,failed=0;
   for(const c of bundle.ces){
     try{
-      const h=(await spGet(spList('CEs'),`Id eq ${c.id}`,'Id,shicInfo'))[0];
+      const h=(await spGet(spList('CEs'),`Id eq ${c.id}`,'Id,shicInfo,shicSavedAt'))[0];
       if(!h)throw new Error('header not found');
+      /* The list was made some time ago and the file was read after it. A CE saved in between has lines the file does not hold. */
+      const _it=items.find(x=>x.id===c.id);
+      if(_it&&_it.savedAt&&h.shicSavedAt&&String(h.shicSavedAt)!==String(_it.savedAt)){say('  - '+c.ceNum+': saved again since the list was made, so nothing was deleted. Look again.');continue;}
       const info=_archInfoOf(h);
       info.archived={at:bundle.at,mp:c.mp.length,res:c.res.length};
       /* Flag first, rows second: an interruption leaves the flag with rows still there, which dbLoadCE ignores. */

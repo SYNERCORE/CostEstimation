@@ -613,5 +613,7 @@ jobs:
         run: node tools/test-import-own-only.js
       - name: Delete and renumber are safe
         run: node tools/test-delete-ce-order.js
+      - name: Archive re-checks before deleting
+        run: node tools/test-archive-recheck.js
       - name: Every workflow step runs here
         run: node tools/check-ci-steps.js

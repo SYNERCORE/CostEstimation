@@ -621,5 +621,7 @@ jobs:
         run: node tools/test-backup-restore.js
       - name: Backup reminder
         run: node tools/test-backup-reminder.js
+      - name: Backup file from the flow
+        run: node tools/test-backup-restore.js
       - name: Every workflow step runs here
         run: node tools/check-ci-steps.js

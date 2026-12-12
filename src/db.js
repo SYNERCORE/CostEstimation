@@ -1808,8 +1808,16 @@ async function dbBackupSharePoint(onStep,by){
   b.complete=!b.failed.some(f=>BACKUP_MUST.includes(f.list));
   return b;
 }
+/* A file written by the Power Automate flow names a row's id ID, as that connector does; the app and its own files say Id. */
+function dbBackupNormalize(b){
+  if(b&&b.lists&&typeof b.lists==='object')Object.keys(b.lists).forEach(n=>{
+    if(Array.isArray(b.lists[n]))b.lists[n].forEach(r=>{if(r&&r.Id===undefined&&r.ID!==undefined)r.Id=r.ID;});
+  });
+  return b;
+}
 /* Pure: is this file whole and unaltered? Returns {ok,problems,counts}. */
 function dbBackupCheck(b){
+  dbBackupNormalize(b);
   const problems=[];
   if(!b||b.format!=='shic-backup'||!b.lists)return{ok:false,problems:['This is not a SHIC backup file.'],counts:{}};
   const counts={};

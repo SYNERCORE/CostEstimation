@@ -65,6 +65,16 @@ ok(!src.includes("'Users'"), 'the Users list (password hashes) is not in the bac
   ok(posts.length === 1, 'its Monitoring row is written');
   ok(posts[0][1].shicCEId === site.CEs.find(x => x.Title === 'CE-2').Id && posts[0][1].Id === undefined, 'the Monitoring row follows the CE\'s new id');
   ok(site.CEs.filter(x => x.Title === 'CE-1').length === 1 && site.CEs.filter(x => x.Title === 'CE-3').length === 1, 'CEs that exist are left alone');
+  /* A file the Power Automate flow wrote: ID instead of Id, no counts, no fingerprints, extra columns. */
+  const flowFile = { format: 'shic-backup', v: 1, at: '2026-12-12T00:00:00Z', by: 'flow', lists: {
+    CEs: [{ ID: 1, Title: 'CE-1', shicTotal: 100, Modified: 'x' }, { ID: 2, Title: 'CE-2', shicTotal: 200 }],
+    CE_MP: [{ ID: 10, shicCEId: 1 }, { ID: 11, shicCEId: 2 }], CE_Resources: [{ ID: 20, shicCEId: 2, shicTab: 'mats' }], Monitoring: [{ ID: 30, Title: 'CE-2', shicCEId: 2 }] } };
+  const fc = lib.dbBackupCheck(flowFile);
+  ok(fc.ok && flowFile.lists.CEs[0].Id === 1, 'a file from the Power Automate flow checks out and its ID becomes Id');
+  site = fresh(); site.CEs = [site.CEs[0]]; site.CE_MP = []; site.CE_Resources = []; site.Monitoring = [];
+  saved.length = 0; posts.length = 0;
+  const fr = await lib.dbRestoreMissingCEs(flowFile);
+  ok(fr.restored === 1 && saved[0].info.ceNum === 'CE-2' && saved[0].mp === 1 && saved[0].res === 1, 'a CE missing from the site is restored from the flow\'s file with its own lines');
   ok(/createElement\(BackupRestore, null\)/.test(ui) && /dbBackupSharePoint\(/.test(ui) && /dbRestoreMissingCEs\(/.test(ui), 'the admin panel offers backup, check and restore');
   process.exit(bad ? 1 : 0);
 })().catch(e => { console.log('  FAIL ' + e.message); process.exit(1); });

@@ -116,11 +116,13 @@ function SowTab(ctx) {
         } : s)),
         placeholder: isMain ? 'Main scope step...' : 'Sub-step detail...'
       }), /*#__PURE__*/React.createElement("div", {
+        /* Two short lines of buttons, not one tall column: five stacked made each row three times the height of its text. */
         style: {
-          display: 'flex',
-          flexDirection: 'column',
+          display: 'grid',
+          gridTemplateColumns: 'repeat(3, auto)',
           gap: 3,
-          flexShrink: 0
+          flexShrink: 0,
+          alignContent: 'start'
         }
       }, /*#__PURE__*/React.createElement("button", {
         title: "Move up",
@@ -157,7 +159,9 @@ function SowTab(ctx) {
           });
           return a;
         })
-      }, "+1"), item.type === 'main' && /*#__PURE__*/React.createElement("button", {
+      }, "+1"),
+      /* On every row, sub-items included: without it the only way to add a sub-item between two others was to add it at the end and move it up. */
+      /*#__PURE__*/React.createElement("button", {
         title: "Insert a sub-item below this one",
         style: btn('info', true),
         onClick: () => setSowItems(p => {

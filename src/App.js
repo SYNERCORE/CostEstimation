@@ -2991,6 +2991,7 @@ function App({
             if (_a.state === 'pending' && !Object.keys(_a.lines || {}).length && (!_st || _st === 'Draft')) _w.status = 'For Approval';
           }
           Object.assign(_w, monSeed(_entry.info, _m));
+          Object.assign(_w, monFollow(dup && dup.info, _entry.info, _m));
           if (_revReason.current && _revReason.current.num === String(ceNum).toUpperCase() && !(monData[saved.id] || {}).remarks) {
             _w.remarks = '\u21BB Revision ' + (ceFamily(ceNum).rev ? 'R' + ceFamily(ceNum).rev : '') + ': ' + _revReason.current.why;
             _revReason.current = null;
@@ -3139,6 +3140,15 @@ function App({
     if (!t(cur.customer) && t(inf && inf.client)) out.customer = t(inf.client);
     if (!t(cur.jobTitle) && t(inf && inf.description)) out.jobTitle = t(inf.description);
     if (!t(cur.designation) && !t(cur.discipline) && t(inf && inf.projType)) out.designation = t(inf.projType);
+    return out;
+  };
+  /* A CE's Customer, Job Title and Discipline follow an edit made in Project Info, but only where Monitoring still holds what the CE had before
+     (what was seeded or logged with the request). A value someone typed in Monitoring that differs is theirs and is left alone. */
+  const monFollow = (oldInf, newInf, m) => {
+    const t = v => String(v == null ? '' : v).trim(), cur = m || {}, o = oldInf || {}, n = newInf || {}, out = {};
+    [['description', 'jobTitle'], ['client', 'customer']].forEach(([f, k]) => {
+      if (t(n[f]) && t(o[f]) && t(n[f]) !== t(o[f]) && t(cur[k]) === t(o[f])) out[k] = t(n[f]);
+    });
     return out;
   };
   const infoFromMon = (inf, m) => {

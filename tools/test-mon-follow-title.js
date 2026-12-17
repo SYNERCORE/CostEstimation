@@ -1,0 +1,12 @@
+const fs=require('fs');const app=fs.readFileSync('src/App.js','utf8');let f=0;
+const ck=(n,c)=>{console.log((c?'ok  ':'FAIL')+' '+n);if(!c)f=1;};
+const m=app.match(/const monFollow = \(oldInf, newInf, m\) => \{[\s\S]*?\n  \};/);
+ck('monFollow exists',!!m);
+const fn=eval('('+m[0].replace(/^const monFollow = /,'').replace(/;$/,'')+')');
+ck('edited title follows into Monitoring',fn({description:'A'},{description:'B'},{jobTitle:'A'}).jobTitle==='B');
+ck('title typed in Monitoring is kept',!('jobTitle' in fn({description:'A'},{description:'B'},{jobTitle:'Mine'})));
+ck('unchanged title writes nothing',Object.keys(fn({description:'A'},{description:'A'},{jobTitle:'A'})).length===0);
+ck('cleared title is not pushed',Object.keys(fn({description:'A'},{description:''},{jobTitle:'A'})).length===0);
+ck('customer follows too',fn({client:'X'},{client:'Y'},{customer:'X'}).customer==='Y');
+ck('save applies it',/monFollow\(dup && dup\.info, _entry\.info, _m\)/.test(app));
+process.exit(f);

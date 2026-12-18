@@ -914,11 +914,11 @@ function App({
   const isAdmin = hasAdminPowers(currentUser.role);
   /* An admin hears once a day if a SharePoint list is near its 5,000-item limit. */
   useEffect(() => {
-    if (isAdmin && (USE_SP || getSiteURL())) dbWarnSpListSizes().catch(_e => logSwallowed('App:spSizes', _e));
+    if (window === window.top) if (isAdmin && (USE_SP || getSiteURL())) dbWarnSpListSizes().catch(_e => logSwallowed('App:spSizes', _e));
   }, [isAdmin]);
   /* ...and once a day if the last SharePoint backup is over a week old. */
   useEffect(() => {
-    if (isAdmin && (USE_SP || getSiteURL())) dbWarnBackupDue().catch(_e => logSwallowed('App:backupDue', _e));
+    if (window === window.top) if (isAdmin && (USE_SP || getSiteURL())) dbWarnBackupDue().catch(_e => logSwallowed('App:backupDue', _e));
   }, [isAdmin]);
   /* A requestor raises a request and hands it over. The costing tabs are not
      theirs -- there is nothing on them they are allowed to change -- but a CE
@@ -1045,6 +1045,10 @@ function App({
        writes it under the initial CE number, overwriting the real draft every
        3 minutes. */
     let _cleanupReconnect = null;
+    /* The hidden copy of the app that View, print and export open draws one CE and is removed. It keeps every read that can show on the
+       printout, and skips the jobs that never do (drafts, uploads, storage move, account notices): the tab that opened it does those. Told by
+       the address as well as the frame, so the app itself embedded in another page still does them all. */
+    const _printCopy = window !== window.top && /[?&](print|viewdraft)=/.test(window.location.search);
     /* Signing in on a tablet takes the whole page to Microsoft and back. Before it
        goes, the CE on screen is written to the rolling draft, which is offered back
        when the page returns, so a sign-in never costs the work in front of you. */
@@ -1070,7 +1074,17 @@ function App({
         showToast('Draft auto-saved.');
       }catch(ex){console.warn('auto-save skipped:',ex.message);}
     },180000);
-    const histTimer=setInterval(()=>{if(USE_SP||getSiteURL())loadHist();},5*60*1000);
+    /* The list is read again every five to six minutes, a different gap in each browser so they do not all ask SharePoint at once, and not
+       while the tab is out of sight: it is read once when the tab is back, if a reading was missed. */
+    const _histEvery = 5*60*1000 + Math.floor(Math.random()*60000);
+    let _histAt = Date.now();
+    const _histDue = () => {
+      if (_printCopy || document.hidden || !(USE_SP||getSiteURL()) || Date.now() - _histAt < _histEvery) return;
+      _histAt = Date.now();
+      loadHist();
+    };
+    const histTimer=setInterval(_histDue, 30000);
+    document.addEventListener('visibilitychange', _histDue);
     (async () => {
       /* Do NOT await this. It was the single blocking gate at startup: offline,
          the fetch sat there until the network timed out and history/monitoring
@@ -1084,7 +1098,7 @@ function App({
       loadMonData();
       /* Drafts are rows in Monitoring now, so they have to be loaded with the
          history rather than only when the Saved Drafts panel is opened. */
-      loadSharedDrafts();
+      if (!_printCopy) loadSharedDrafts();
       dbGetCeDefaults().then(d => setCeDefaults(Array.isArray(d) ? d : [])).catch(e => console.warn('CE defaults:', e.message));
       /* The standard may have changed since this browser last saw it. Only the
          untouched blank CE picks the fresh one up. */
@@ -1093,11 +1107,11 @@ function App({
       /* Move the CE archive out of localStorage. Deliberately AFTER loadHist so
          reconciliation can reuse a warm SharePoint result, and fire-and-forget
          so it can never delay the UI. It defers itself when offline. */
-      dbMigrateToIDB(currentUser.username, isAdmin).then(r => {
+      if (!_printCopy) dbMigrateToIDB(currentUser.username, isAdmin).then(r => {
         if (r && r.moved) showToast('Moved ' + r.moved + ' CE(s) to offline storage, freeing ' + Math.round((r.freedBytes||0)/1024) + ' KB.');
       }).catch(ex => console.warn('CE archive migration skipped:', ex.message));
       /* Notify admin of pending registrations */
-      if(isAdmin){try{const all=await dbGetUsers();const pCount=all.filter(u=>u.status==='pending').length;if(pCount>0)setTimeout(()=>showToast(`👤 ${pCount} user${pCount>1?'s':''} awaiting approval — check Admin Panel → Users`),1500);}catch(_){logSwallowed('App:L1059',_);}};
+      if(isAdmin&&!_printCopy){try{const all=await dbGetUsers();const pCount=all.filter(u=>u.status==='pending').length;if(pCount>0)setTimeout(()=>showToast(`👤 ${pCount} user${pCount>1?'s':''} awaiting approval — check Admin Panel → Users`),1500);}catch(_){logSwallowed('App:L1059',_);}};
       /* Sync when the connection returns. Until now nothing did this: CEs
          saved offline stayed local until someone found the admin push button.
          Debounced, because 'online' can fire several times as an adapter
@@ -1125,7 +1139,7 @@ function App({
       _cleanupReconnect = () => { window.removeEventListener('shic-online', onReconnect); clearTimeout(_reconnectTimer); };
       /* Also catch the case where the app STARTS online with a backlog — an
          'online' event never fires when the connection was already there. */
-      if (navigator.onLine !== false) {
+      if (navigator.onLine !== false && !_printCopy) {
         setTimeout(() => { dbPushLocalCEs().then(r => {
           if (r && r.pushed) showToast('Uploaded ' + r.pushed + ' CE(s) that were saved offline.');
         }).catch(_e=>logSwallowed('App:L1090',_e)); }, 6000);
@@ -1197,7 +1211,7 @@ function App({
         }
       } catch(e) { console.warn('Draft URL parse failed:', e.message); }
     })();
-    return()=>{window.removeEventListener('keydown',onKey);window.removeEventListener('beforeunload',onUnload);clearInterval(autoTimer);clearInterval(histTimer);if(_cleanupReconnect)_cleanupReconnect();};
+    return()=>{window.removeEventListener('keydown',onKey);window.removeEventListener('beforeunload',onUnload);clearInterval(autoTimer);clearInterval(histTimer);document.removeEventListener('visibilitychange',_histDue);if(_cleanupReconnect)_cleanupReconnect();};
   }, []);
   /* Refreshes the masterlist in the background. Mirrors the SharePoint copy
      locally so a browser that never edited the masterlist itself still has it

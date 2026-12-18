@@ -666,8 +666,13 @@ function makeLoadHist(getCtx) {
       /* Alongside the history, never instead of it: this is Titles only and
          says nothing about anyone's estimates, but it is what stops two
          people being handed the same number. */
-      dbGetCeNumbers().then(ns => { if (ns && ns.length) setCeNums(ns); }).catch(_e=>logSwallowed('App:L1213',_e));
+      /* Where the list below is everyone's CEs it already carries every number, so they are not read a second time. */
+      if (!canSeeAll) dbGetCeNumbers().then(ns => { if (ns && ns.length) setCeNums(ns); }).catch(_e=>logSwallowed('App:L1213',_e));
       const h = await dbGetHistory(currentUser.username, canSeeAll, canSeeAll ? null : mineToSee);
+      if (canSeeAll) {
+        const ns = (h || []).map(x => String((x.info && x.info.ceNum) || x.ceNum || '')).filter(Boolean);
+        if (ns.length) setCeNums(ns);
+      }
       /* Keep LS in sync with SP so fallback is never stale. Only ever write a
          NON-empty result. The old code purged the cache whenever SharePoint
          returned zero rows, which was wrong twice over: a failed/trimmed query
